@@ -33,16 +33,17 @@ power-on without a signal. Replug it and start within that minute.
 
 - **Live video:** dongle in, FPV_Snowcatcher closed, quad powered, `./autopilot video`. Pass: about 60 frames per second,
   and no freezes in 5 min (`uv run tools/live_check.py --seconds 300`). Only a test pattern has been tried so far.
-- **10 fresh motor starts at 7% idle, props off:** `./autopilot arm`, quad on battery only, Caps Lock off. For each start:
-  connect battery, wait for `ANGL*`, `a`, watch 3 s, `a`, wait 2 s, unplug battery, wait 5 s. Then pull the blackbox and
-  check that every motor's eRPM leaves 12-19. Any stall: idle alone is not the answer.
+- **Motor 1 fails to start, even at 7% idle. This blocks flying.** On 2026-12-27 it never spun in the first two of 11
+  props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
+  connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
+  motor's eRPM leaves 12-19.
 - **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
 
 **State of the hardware**
 
 - Nomad: pins RX 3 / TX 1, telemetry 1:4. **It won't work in the Pocket until the pins are set back to 4/4.**
-- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-26. Backup `meteor75_20261226_194349.txt`.
-- Logs up to 2026-12-26 `btfl_023` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
+- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-27. Backup `meteor75_20261226_194349.txt`.
+- Logs up to 2026-12-27 `btfl_011` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
 
 **State of the code**
 
