@@ -23,6 +23,7 @@ AXES = ("sideways", "vertical", "rotation")
 
 
 def attitude(path):
+    """Log time, and roll, pitch and yaw with the signs telemetry uses: yaw is the reverse of the logged quaternion's."""
     with open(path) as f:
         rows = csv.reader(f)
         head = [h.strip() for h in next(rows)]
@@ -32,7 +33,7 @@ def attitude(path):
     w = np.sqrt(np.clip(1 - x * x - y * y - z * z, 0, 1))
     roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
     pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
-    yaw = np.unwrap(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
+    yaw = -np.unwrap(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
     return (d[:, 0] - d[0, 0]) / 1e6, np.stack([roll, pitch, yaw], 1)
 
 

@@ -42,6 +42,11 @@ def test_real_motion_survives_while_rotating():
         assert (d.sideways, d.vertical, d.zoom) == pytest.approx((12, -7, 0.2), abs=1)
 
 
+def test_telemetry_yaw_sign():
+    """Turning right makes telemetry yaw rise and the picture slide left (Betaflight's yaw is a compass heading)."""
+    assert ROTATION_GAIN[0, 2] < -50
+
+
 def test_known_attitude_lag_is_corrected():
     assert max(abs(d.vertical) for d in fly(MotionEstimator(), lag=0.1)) > 5
     assert max(abs(d.vertical) for d in fly(MotionEstimator(attitude_lag=0.1), lag=0.1)) < 1

@@ -12,10 +12,11 @@ import numpy as np
 from .flow import Motion
 
 # Image motion (dx px, dy px, rotation rad) per radian of roll, pitch and yaw, at flow.SIZE. Fitted on three flights of
-# 2026-12-25 and 26 with tools/estimator_check.py; it depends on the lens and the camera angle.
-ROTATION_GAIN = np.array([[-19.83, 6.44, 102.95],
-                          [-4.06, -95.98, -5.65],
-                          [-0.88, 0.03, -0.39]])
+# 2026-12-25 and 26 with tools/estimator_check.py; it depends on the lens and the camera angle. Signs are those of CRSF
+# telemetry, where Betaflight counts yaw the opposite way to its blackbox (imu.c, imuUpdateEulerAngles).
+ROTATION_GAIN = np.array([[-19.83, 6.44, -102.95],
+                          [-4.06, -95.98, 5.65],
+                          [-0.88, 0.03, 0.39]])
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class MotionEstimator:
         return self._update()
 
     def add_attitude(self, t: float, roll: float, pitch: float, yaw: float) -> Drift | None:
-        """An attitude sample in radians, with its arrival time on the frames' clock."""
+        """An attitude sample as crsf.decode gives it (radians), with its arrival time on the frames' clock."""
         self._waiting.append((t - self.attitude_lag, np.array((roll, pitch, yaw))))
         return self._update()
 
