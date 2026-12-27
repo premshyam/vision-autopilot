@@ -14,33 +14,42 @@ Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (AN
              ---telemetry------> Nomad ---USB serial--------> attitude, acc/gyro, battery
 ```
 
-## Resume here (paused 2026-12-26, evening)
+## Resume here (paused 2026-12-27)
 
-**Next step: 10 fresh motor starts at 7% idle, props off.** Not started. Quad on battery only, Pocket off, Caps Lock off:
-`uv run tools/bench.py /dev/cu.usbserial-0001 --allow-arm`. For each start: connect battery, wait for `ANGL*`, `a`, watch
-3 s, `a`, wait 2 s, unplug battery, wait 5 s. Then pull the blackbox and check that every motor's eRPM leaves 12-19.
-All clean: idle was probably the cause. Any stall: look at that motor and its connection.
+**Next step: check the real Pocket over USB**, because the relay depends on what it sends. Use a model with internal and
+external RF off (a copy of the Meteor75 model keeps ARM on channel 10), choose USB Joystick (HID), then `./autopilot sticks`
+and move every stick and switch. Pass: sticks run from about 988 to 2012 on the right channels, channel 10 follows the arm
+switch, no long gaps, and pulling the cable is noticed.
 
-**Also ready to test: live video** (needs the T3U dongle and the quad powered, not the Nomad or motors). Close
-FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per second, no freezes in 5 min
-(`--seconds 300`). Then measure the delay with a flashing light. So far it has only run on a synthetic test card.
+**Then build the relay: Pocket -> Mac -> Nomad, with recording** (not started). The pilot flies through the Mac and the
+safety gate, and the Mac saves sticks, telemetry, video and their timing together. Losing the Pocket must cut the motors. It
+transmits, so it needs a props-off bench test before it is merged. It also gives assisted hover a throttle and a pilot who
+can take over, as long as the Mac is working.
 
-**Then:** decide how the pilot flies during shadow mode and assisted hover (see "Hover controller"), then shadow mode.
+**Waiting for the bench, in any order**
+
+- **Live video:** dongle in, FPV_Snowcatcher closed, quad powered, `./autopilot video`. Pass: about 60 frames per second,
+  and no freezes in 5 min (`uv run tools/live_check.py --seconds 300`). Only a test pattern has been tried so far.
+- **10 fresh motor starts at 7% idle, props off:** `./autopilot arm`, quad on battery only, Caps Lock off. For each start:
+  connect battery, wait for `ANGL*`, `a`, watch 3 s, `a`, wait 2 s, unplug battery, wait 5 s. Then pull the blackbox and
+  check that every motor's eRPM leaves 12-19. Any stall: idle alone is not the answer.
+- **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
 
 **State of the hardware**
 
 - Nomad: pins RX 3 / TX 1, telemetry 1:4. **It won't work in the Pocket until the pins are set back to 4/4.**
-- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash empty. Backup `meteor75_20261226_194349.txt`.
-- Logs up to `btfl_023` are pulled and decoded; the next one is `btfl_024` if it is still 2026-12-26.
+- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-26. Backup `meteor75_20261226_194349.txt`.
+- Logs up to 2026-12-26 `btfl_023` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
 
 **State of the code**
 
-- Done: CRSF codec, optical flow, recording replay, safety gate, radio process, bench tools.
-- Written, untested on real video: `video-bridge/` (Rust, FPV_Snowcatcher 0.4.1's receiver, frames on stdout) and
-  `LiveVideo` in `frames.py`. Build: `cd video-bridge && cargo build --release`. The bridge is GPL-2.0-only.
-- Motion estimator: `fpv_autopilot/motion.py`, checked on three recorded flights, never live (see below).
-- Hover controller: `fpv_autopilot/hover.py`, sideways and forward only, flown only in the simulator (see below).
-- Not started: height control, takeoff and landing, person tracker.
+- Working on the bench with real hardware: CRSF codec, radio process, safety gate, bench tools.
+- Checked on recorded flights, never live: optical flow, motion estimator.
+- Only simulated: hover controller (sideways and forward), live video (`video-bridge/`, built with
+  `cd video-bridge && cargo build --release`), Pocket reader.
+- `./autopilot` is the terminal app and `./autopilot mcp` serves agents. Status and the simulator were run from Devin over
+  MCP on 12-27; tools that need hardware have not been.
+- Not started: relay, shadow mode, height control, takeoff and landing, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me
@@ -167,8 +176,9 @@ Each phase has a pass condition; don't start the next one without it.
 
 - [x] **0. Offline flow** on DVR + blackbox.
 - [ ] **1. Live frames** into Python, delay measured with a flashing light. Pass: under 130 ms, no freezes in 5 min.
-- [ ] **2. Radio link, props off.** Telemetry rates measured; channels checked in Betaflight's Receiver tab. Pass:
-      killing the program, unplugging USB and freezing the loop each stop the motors.
+- [x] **2. Radio link, props off.** Telemetry rates measured; channels checked in Betaflight's Receiver tab. Pass:
+      killing the program, unplugging USB and freezing the loop each stop the motors. Passed 2026-12-26 at minimum
+      throttle only.
 - [ ] **3. Shadow mode.** Pilot flies; the program logs the commands it would send. Pass: corrections point the right
       way on all axes, vertical flow validated.
 - [ ] **4. Assisted hover.** Program controls sideways only, then forward/back, then throttle. Pass: 20 s hold, 5 times.
@@ -200,6 +210,22 @@ uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
 
 groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as references, don't paste code in.
+
+## For AI agents (MCP)
+
+`./autopilot mcp` serves the same tools over MCP on stdin and stdout. Most clients take a configuration like this:
+
+```json
+{"mcpServers": {"autopilot": {"command": "/path/to/vision-autopilot/autopilot", "args": ["mcp"]}}}
+```
+
+- Agents can see the devices, recordings and bench runs, and start, watch and stop tools, one at a time.
+- **They cannot arm.** The arming test asks a person to type `PROPS OFF`, so only a person can start it. Changing the
+  Nomad's settings isn't offered either.
+- Tools that transmit disarmed channels have a separate call, marked as risky so that clients can ask before each use. The
+  agent must also say that nobody is flying. The server can't check that, so don't auto-approve `start_radio_tool`.
+- A running tool is stopped when the agent disconnects, and after a time limit (60 s for the radio link).
+- This limits the MCP server only. An agent that can also run shell commands could start any tool directly.
 
 ## Contributing, credits and licence
 

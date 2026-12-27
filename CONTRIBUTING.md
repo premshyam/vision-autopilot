@@ -6,6 +6,7 @@ This code can arm a real quad. Safety comes before features.
 
 - **Props off** for every bench test. Stand next to the quad with the battery plug in reach.
 - Every channel value sent to the radio goes through `SafetyGate`. Don't add another way to transmit.
+- The MCP server must never be able to arm or to change the Nomad's settings.
 - Don't loosen a limit, timeout or arming check without saying why in the pull request, with the measurement behind it.
 - Changes to `radio.py`, `safety.py`, `crsf.py`, `tools/bench.py` or `tools/nomad_telemetry.py` need tests for the
   failure case, and a props-off bench run before merging. Say in the pull request what you ran and what happened. If you
