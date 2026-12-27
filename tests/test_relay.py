@@ -184,6 +184,18 @@ def test_a_frozen_or_dead_relay_cuts_the_motors(relay, sig):
     os.kill(r.process.pid, signal.SIGCONT) if sig == signal.SIGSTOP else None
 
 
+@pytest.mark.parametrize("how", ["unplugged", "q"])
+def test_the_recording_shows_the_disarm_at_the_end(relay, how):
+    r = relay("--fly")
+    r.hover()
+    r.put(how) if how == "unplugged" else r.type(b"q")
+    t = time.monotonic()
+    r.process.communicate(timeout=10)
+    assert_cut(r.nomad, t, within=0.25)
+    states = [(e["t"], e["status"]) for e in r.log() if e["event"] == "status"]
+    assert not states[-1][1]["armed"] and states[-1][1]["quad_seen"] > t + 0.3
+
+
 def test_kill_key_stays_off_until_reset_and_switch_cycled(relay):
     r = relay("--fly")
     r.hover()

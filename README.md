@@ -19,7 +19,8 @@ Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (AN
 **The Pocket relay passed its first props-off bench run on 2026-12-27** (Bluetooth, throttle locked at minimum): five arms
 confirmed by the quad's telemetry, disarm, kill and reset worked, and switching the Pocket off cut the motors 110 ms after
 the last sticks. **Over USB, same day: five arms, 328 s armed, no false disarm or fault**, longest stick gap 33 ms, longest
-telemetry gap 0.14 s. Not yet run with `--fly`, and pulling the USB cable while armed is not tested on the real quad.
+telemetry gap 0.14 s. Not yet run with `--fly`. Pulling the Pocket's USB cable while
+armed stopped all four motors at once, by eye; the Mac noticed 0.12 s after the last sticks.
 
 **Open question: a false disarm over Bluetooth.** Once in 60 s armed, the gate saw the arm switch off for about 25 ms and armed again by
 itself, with the switch on throughout. In flight that would drop the quad. Every switch change is now recorded, so another

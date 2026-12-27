@@ -17,6 +17,7 @@ ARM_CHANNEL = 10
 FLY = Limits()
 BENCH = replace(FLY, throttle_us=MIN)
 LOOP_S = 0.01
+LAST_WORDS_S = 0.6  # the quad's telemetry confirms a disarm about 0.3 s after it is sent
 MAX_LOG_BYTES = 20_000_000
 
 
@@ -63,21 +64,39 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
     pocket.on_switch = lambda s: recorder.add("switch", read=s.t, on=[i + 9 for i, on in enumerate(s.switches) if on])
     sent = seen = state = None
     status = None
+
+    def listen():
+        nonlocal status, state, seen
+        if new := radio.status():
+            status = new
+            current = (new.armed, new.fault, new.refused)
+            if current != state or new.quad_seen != seen:
+                state, seen = current, new.quad_seen
+                recorder.add("status", status=asdict(new))
+
+    def finish(why: str) -> str:
+        """Cut the motors first, then stay just long enough to record the quad's answer."""
+        radio.kill()
+        end = time.monotonic() + LAST_WORDS_S
+        while time.monotonic() < end and radio.process.is_alive():
+            listen()
+            time.sleep(LOOP_S)
+        return why
+
     while True:
         key = read_key()
         if key:
             recorder.add("key", key=key)
             if key == "q":
-                return "q pressed"
+                return finish("q pressed")
             if key == "r":
                 radio.reset()
             else:
                 radio.kill()
         pocket.poll()
         if not pocket.alive:
-            radio.kill()
             recorder.add("pocket lost")
-            return "the Pocket was disconnected"
+            return finish("the Pocket was disconnected")
         if not radio.process.is_alive():
             return "the radio process stopped"
         # no video here: the pilot is the one watching
@@ -89,11 +108,6 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
                 sent = sticks.t
                 recorder.add("sticks", read=sticks.t, ch=sticks.channels,
                              on=[i + 9 for i, on in enumerate(sticks.switches) if on])
-        if new := radio.status():
-            status = new
-            current = (new.armed, new.fault, new.refused)
-            if current != state or new.quad_seen != seen:
-                state, seen = current, new.quad_seen
-                recorder.add("status", status=asdict(new))
+        listen()
         show(status, sticks)
         time.sleep(LOOP_S)
