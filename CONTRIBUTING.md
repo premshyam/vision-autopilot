@@ -55,5 +55,5 @@ The project is developed on macOS. Other systems are untested, and `video-bridge
 
 ## Licence and credit
 
-Contributions are accepted under GPL-2.0-only. Don't paste code from projects with an incompatible licence or none:
+Contributions to the Python code are accepted under GPL-2.0-or-later, and to `video-bridge/` under GPL-2.0-only. Don't paste code from projects with an incompatible licence or none:
 GPL-3.0 code can't be included here. Add anything you use or learn from to `NOTICE.md`.

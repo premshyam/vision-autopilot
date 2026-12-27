@@ -161,4 +161,5 @@ groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as r
 ## Contributing, credits and licence
 
 See `CONTRIBUTING.md` for the safety and branching rules, and `NOTICE.md` for the projects this one uses and learned from,
-above all [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher). Licence: GPL-2.0-only, see `LICENSE`.
+above all [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher). Licence: GPL-2.0-or-later for the Python code,
+GPL-2.0-only for `video-bridge/`; see `LICENSE`.

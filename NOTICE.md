@@ -1,6 +1,7 @@
 # Credits
 
-This project is GPL-2.0-only (see `LICENSE`). It is not affiliated with any project or company named here.
+The Python code is GPL-2.0-or-later and `video-bridge/` is GPL-2.0-only, like the receiver it builds on (see `LICENSE`).
+They run as separate programs. It is not affiliated with any project or company named here.
 
 ## Code this project uses
 
