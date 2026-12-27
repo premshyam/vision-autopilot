@@ -14,8 +14,10 @@ from .pocket import Sticks
 from .safety import MID, MIN, Command, Health, Limits
 
 ARM_CHANNEL = 10
-FLY = Limits()
-BENCH = replace(FLY, throttle_us=MIN)
+# The pilot gets the full range of the sticks, which may be 150 ms old; the autopilot's own commands only 100.
+FLY = replace(Limits(), tilt_us=512, yaw_us=512, throttle_us=2012, command_s=0.15)
+# Bluetooth leaves gaps of up to about 130 ms, which is harmless at minimum throttle. USB, needed to fly, stays under 35.
+BENCH = replace(FLY, throttle_us=MIN, command_s=0.2)
 LOOP_S = 0.01
 LAST_WORDS_S = 0.6  # the quad's telemetry confirms a disarm about 0.3 s after it is sent
 MAX_LOG_BYTES = 20_000_000

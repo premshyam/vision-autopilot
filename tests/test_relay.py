@@ -6,13 +6,14 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 from test_radio import ROOT, FakeNomad, assert_cut, drain
 
 from fpv_autopilot.pocket import Sticks
 from fpv_autopilot.relay import BENCH, FLY, Recorder, command
-from fpv_autopilot.safety import ANGLE, ARM, MIN, THROTTLE, TURTLE, Limits
+from fpv_autopilot.safety import ANGLE, ARM, MIN, THROTTLE, TURTLE, Command, Health, Limits, SafetyGate
 
 REST, ARMED, HOVER = "1500 1500 988 1500 0", "1500 1500 988 1500 1", "1550 1480 1250 1520 1"
 
@@ -84,8 +85,25 @@ def test_sticks_become_a_command_dated_when_they_were_read():
     assert (c.t, c.roll, c.pitch, c.throttle, c.yaw) == (7.0, 50, -20, 1250, 20)
 
 
-def test_flying_does_not_loosen_the_gate():
-    assert FLY == Limits() and BENCH.throttle_us == MIN
+def test_only_stick_range_and_age_differ_from_the_autopilots_limits():
+    auto = Limits()
+    assert (auto.tilt_us, auto.yaw_us, auto.throttle_us, auto.command_s) == (200, 100, 1400, 0.1)
+    assert replace(FLY, tilt_us=auto.tilt_us, yaw_us=auto.yaw_us, throttle_us=auto.throttle_us,
+                   command_s=auto.command_s) == auto
+    assert BENCH == replace(FLY, throttle_us=MIN, command_s=0.2)
+
+
+@pytest.mark.parametrize("limits,age,armed", [(BENCH, 0.18, True), (BENCH, 0.22, False), (FLY, 0.13, True), (FLY, 0.17, False)])
+def test_how_old_the_sticks_may_be(limits, age, armed):
+    gate, t = SafetyGate(limits), 10.0
+    for arm in (False, True):
+        t += 0.02
+        gate.step(t, arm, Command(t), Health(t, t, t))
+    read = t
+    while t < read + age:
+        t += 0.01
+        channels = gate.step(t, True, Command(read), Health(t, t, t))
+    assert (channels[ARM] > 1800) == armed
 
 
 def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
@@ -96,7 +114,7 @@ def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
     assert ch[:4] == pytest.approx([1550, 1480, 1250, 1520], abs=1) and ch[ANGLE] > 1800 and ch[TURTLE] < 1200
     r.put("2012 988 2012 2012 1")
     time.sleep(0.3)
-    assert r.nomad.frames[-1][1][:4] == pytest.approx([1700, 1300, 1400, 1600], abs=1)
+    assert r.nomad.frames[-1][1][:4] == pytest.approx([2012, 988, 2012, 2012], abs=1)
     r.put(REST)
     r.until(lambda ch: ch[ARM] < 1200)
     r.type(b"q")
