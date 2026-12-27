@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 from test_radio import ROOT, FakeNomad, assert_cut, drain
@@ -84,8 +85,11 @@ def test_sticks_become_a_command_dated_when_they_were_read():
     assert (c.t, c.roll, c.pitch, c.throttle, c.yaw) == (7.0, 50, -20, 1250, 20)
 
 
-def test_flying_does_not_loosen_the_gate():
-    assert FLY == Limits() and BENCH.throttle_us == MIN
+def test_only_the_pilots_stick_range_is_opened_up():
+    auto = Limits()
+    assert (auto.tilt_us, auto.yaw_us, auto.throttle_us) == (200, 100, 1400)
+    assert replace(FLY, tilt_us=auto.tilt_us, yaw_us=auto.yaw_us, throttle_us=auto.throttle_us) == auto
+    assert BENCH == replace(FLY, throttle_us=MIN)
 
 
 def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
@@ -96,7 +100,7 @@ def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
     assert ch[:4] == pytest.approx([1550, 1480, 1250, 1520], abs=1) and ch[ANGLE] > 1800 and ch[TURTLE] < 1200
     r.put("2012 988 2012 2012 1")
     time.sleep(0.3)
-    assert r.nomad.frames[-1][1][:4] == pytest.approx([1700, 1300, 1400, 1600], abs=1)
+    assert r.nomad.frames[-1][1][:4] == pytest.approx([2012, 988, 2012, 2012], abs=1)
     r.put(REST)
     r.until(lambda ch: ch[ARM] < 1200)
     r.type(b"q")

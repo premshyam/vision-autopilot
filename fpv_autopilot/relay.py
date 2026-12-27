@@ -14,7 +14,8 @@ from .pocket import Sticks
 from .safety import MID, MIN, Command, Health, Limits
 
 ARM_CHANNEL = 10
-FLY = Limits()
+# The pilot gets the full range of the sticks. The cut-offs for lost signals are the autopilot's own.
+FLY = replace(Limits(), tilt_us=512, yaw_us=512, throttle_us=2012)
 BENCH = replace(FLY, throttle_us=MIN)
 LOOP_S = 0.01
 LAST_WORDS_S = 0.6  # the quad's telemetry confirms a disarm about 0.3 s after it is sent

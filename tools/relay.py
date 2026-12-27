@@ -1,11 +1,11 @@
 """Fly the quad with the Pocket through the Mac: Pocket -> Mac -> safety gate -> Nomad. Records sticks and telemetry.
 
     uv run tools/relay.py PORT          # bench: PROPS OFF, throttle locked at minimum
-    uv run tools/relay.py PORT --fly    # real throttle, up to the safety gate's limit
+    uv run tools/relay.py PORT --fly    # full sticks and throttle, as if flying with the Pocket directly
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
-switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket cuts the motors. Tilt, yaw and throttle
-are limited by the safety gate, so the quad will feel tame.
+switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
+quad's telemetry for a second, cuts the motors. ANGLE is always on and turtle always off.
 There is no video here: use FPV_Snowcatcher to see and record it. Recordings go to out/flights/.
 """
 import argparse
