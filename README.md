@@ -20,7 +20,13 @@ Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (AN
 confirmed by the quad's telemetry, disarm, kill and reset worked, and switching the Pocket off cut the motors 110 ms after
 the last sticks. **Over USB, same day: five arms, 328 s armed, no false disarm or fault**, longest stick gap 33 ms, longest
 telemetry gap 0.14 s. `--fly` passes the sticks through at full range; only the autopilot is
-limited. It ran props off on 2026-12-27: 50 s armed, throttle up to 1144, no faults. **It has not flown yet.** Pulling the Pocket's USB cable while
+limited. It ran props off on 2026-12-27: 50 s armed, throttle up to 1144, no faults. **First flight on 2026-12-28:** 215 s in the
+air by hand, no faults, link quality 98% or better, longest stick gap 44 ms, longest telemetry gap 0.16 s.
+
+**Delay, from that flight's recording and blackbox:** about 150 ms from reading a stick, to the quad, to its tilt data arriving
+back at the Mac. The two directions can't be separated from these logs. Sticks arrived unchanged (r = 0.9995 on roll and
+pitch). Telemetry yaw is confirmed live to run opposite to the blackbox's, as `motion.py` assumes. The delay between video and
+tilt is still unmeasured, because no video was recorded. Pulling the Pocket's USB cable while
 armed stopped all four motors at once, by eye; the Mac noticed 0.12 s after the last sticks.
 
 **Bluetooth is for the bench only.** In a later run the Pocket's Bluetooth data itself showed the arm switch off for 24 ms with
