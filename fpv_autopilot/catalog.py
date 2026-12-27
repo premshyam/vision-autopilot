@@ -89,6 +89,8 @@ def problems(tool: Tool, plugged: frozenset[str]) -> list[str]:
     out = [f"{k.name} not found. {k.missing}" for k in devices.KINDS if k.key in tool.needs and k.key not in plugged]
     if "nomad" in tool.needs and "nomad" in plugged and not devices.nomad_port():
         out.append("The Nomad is plugged in but has no serial port yet. Wait a moment or plug it in again.")
+    if "dongle" in tool.needs and "dongle" in plugged and devices.dongle_is_slow():
+        out.append("The dongle is on USB 2, which is too slow. Unplug it, wait 10 seconds and plug it back in.")
     if tool.needs_bridge and not BRIDGE.exists():
         out.append("The video bridge isn't built. Run: cd video-bridge && cargo build --release")
     return out

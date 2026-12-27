@@ -56,6 +56,22 @@ def connected(plist: bytes | None = None) -> frozenset[str]:
     return frozenset(k.key for k in KINDS if k.ids in ids)
 
 
+def dongle_is_slow(plist: bytes | None = None) -> bool:
+    """Whether the video dongle has fallen back to USB 2, which is too slow for its stream."""
+    if plist is None:
+        plist = subprocess.run(["ioreg", "-p", "IOUSB", "-a", "-l"], capture_output=True, timeout=5).stdout
+    ids, todo = next(k.ids for k in KINDS if k.key == "dongle"), [plistlib.loads(plist)] if plist else []
+    while todo:
+        node = todo.pop()
+        if isinstance(node, list):
+            todo += node
+            continue
+        if (node.get("idVendor"), node.get("idProduct")) == ids:
+            return node.get("Device Speed", 3) < 3
+        todo += node.get("IORegistryEntryChildren", [])
+    return False
+
+
 def nomad_port() -> str | None:
     ports = sorted(glob("/dev/cu.usbserial*") + glob("/dev/cu.SLAB_USBtoUART*"))
     return ports[0] if ports else None

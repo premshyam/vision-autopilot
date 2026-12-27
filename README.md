@@ -39,8 +39,10 @@ power-on without a signal. Replug it and start within that minute.
 
 **Waiting for the bench, in any order**
 
-- **Live video:** dongle in, FPV_Snowcatcher closed, quad powered, `./autopilot video`. Pass: about 60 frames per second,
-  and no freezes in 5 min (`uv run tools/live_check.py --seconds 300`). Only a test pattern has been tried so far.
+- **Live video passed its freeze test on 2026-12-28:** 5 min from the disarmed quad, 59.9 frames per second, longest gap
+  17 ms, flow on every frame. Earlier the dongle's stream stalled 15 times in about a minute, for 0.4 s or more each, which
+  would cut the motors. **Unplugging the dongle for 10 seconds cured nearly all of it** (one stall in the next 12 min). Run
+  `./autopilot video` before every session; it also catches a dongle that has dropped to USB 2. Delay not measured yet.
 - **Motor 1 fails to start, even at 7% idle. This blocks flying.** On 2026-12-27 it never spun in the first two of 11
   props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
   connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
