@@ -25,7 +25,7 @@ All clean: idle was probably the cause. Any stall: look at that motor and its co
 FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per second, no freezes in 5 min
 (`--seconds 300`). Then measure the delay with a flashing light. So far it has only run on a synthetic test card.
 
-**Then, in order:** motion estimator, hover controller, shadow mode.
+**Then, in order:** hover controller, shadow mode.
 
 **State of the hardware**
 
@@ -38,7 +38,8 @@ FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per se
 - Done: CRSF codec, optical flow, recording replay, safety gate, radio process, bench tools.
 - Written, untested on real video: `video-bridge/` (Rust, FPV_Snowcatcher 0.4.1's receiver, frames on stdout) and
   `LiveVideo` in `frames.py`. Build: `cd video-bridge && cargo build --release`. The bridge is GPL-2.0-only.
-- Not started: motion estimator, hover controller, person tracker.
+- Motion estimator: `fpv_autopilot/motion.py`, checked on three recorded flights, never live (see below).
+- Not started: hover controller, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me
@@ -70,6 +71,23 @@ FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per se
   unfiltered. The 12-25 flight is weaker (0.34-0.43 at 0.5 s).
 - **Slow vertical motion is still not validated.** Rotation doesn't explain it. It may be real climbing and sinking, but
   nothing on the quad measures height, so a known height or a marker is needed to check.
+
+### Motion estimator, on three recorded flights (2026-12-27)
+
+`tools/estimator_check.py` feeds `motion.py` attitude at 10 Hz, as telemetry sends it. The rotation gain is fitted on two
+flights and tested on the third. Image motion left after removing rotation, for quick motion (under about 1 s), lower is
+better:
+
+| Tested on | Sideways | Vertical | Vertical, attitude 50 ms off | 100 ms off |
+|---|---|---|---|---|
+| `btfl_031` (12-25) | 55% | 97% | 100% | 103% |
+| `btfl_007` (12-26) | 31% | 68% | 87% | 108% |
+| `btfl_008` (12-26) | 71% | 55% | 83% | 108% |
+
+- What is left includes the quad really moving, so 0% is not the target. Nothing here measures true position.
+- With slow motion included, vertical stays at 96-105%: rotation explains almost none of it.
+- **Attitude must be lined up with the video to well under 50 ms.** At 100 ms off, removing rotation makes vertical worse.
+  The live delay of both is unknown, so `attitude_lag` has to be measured before shadow mode.
 
 ## What the accelerometer can and can't do
 
