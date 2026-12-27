@@ -45,8 +45,7 @@ Other
 
 The panel on the right explains the chosen row and what it still needs.
 RADIO says what a tool transmits: off is nothing, sends is disarmed signals,
-and MOTORS means it can spin them. That is only the arming test, and it asks
-you to type PROPS OFF first.
+and MOTORS means it can spin them. Those tools ask you to type PROPS OFF first.
 
 Press Esc to close this help."""
 
@@ -144,7 +143,7 @@ class Autopilot(App):
         if not catalog.problems(tool, self.plugged):
             return Text("ready", "green")
         missing = [k.name for k in devices.KINDS if k.key in tool.needs and k.key not in self.plugged]
-        return Text("needs " + (", ".join(missing) or "setup"), "yellow")
+        return Text(f"needs {missing[0] if missing else 'setup'}" + (f" +{len(missing) - 1}" if len(missing) > 1 else ""), "yellow")
 
     def matches(self, item: object, cells: tuple) -> bool:
         text = " ".join(str(c) for c in cells)

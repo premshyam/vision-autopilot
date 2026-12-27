@@ -1,0 +1,98 @@
+"""The pilot flies with the Pocket, through the Mac and the safety gate, and everything is recorded.
+
+The Pocket is read here and the radio process does the sending, so if this program freezes or dies the last sticks go
+stale and the gate cuts the motors. ANGLE is always on and turtle always off, whatever the Pocket's switches say.
+"""
+import json
+import queue
+import threading
+import time
+from dataclasses import asdict, replace
+from pathlib import Path
+
+from .pocket import Sticks
+from .safety import MID, MIN, Command, Health, Limits
+
+ARM_CHANNEL = 10
+FLY = Limits()
+BENCH = replace(FLY, throttle_us=MIN)
+LOOP_S = 0.01
+MAX_LOG_BYTES = 20_000_000
+
+
+def command(sticks: Sticks) -> Command:
+    roll, pitch, throttle, yaw = sticks.channels[:4]
+    return Command(sticks.t, roll=roll - MID, pitch=pitch - MID, throttle=throttle, yaw=yaw - MID)
+
+
+class Recorder:
+    """JSON lines written by a thread, so that a slow disk can't hold up the sticks. Stops writing at a size limit."""
+
+    def __init__(self, path: Path, max_bytes: int = MAX_LOG_BYTES):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path, self.max_bytes = path, max_bytes
+        self.failed: str | None = None
+        self._queue: queue.SimpleQueue = queue.SimpleQueue()
+        self._thread = threading.Thread(target=self._write, daemon=True)
+        self._thread.start()
+
+    def add(self, event: str, **data) -> None:
+        self._queue.put({"t": time.monotonic(), "event": event} | data)
+
+    def _write(self) -> None:
+        size = 0
+        try:
+            with self.path.open("w") as f:
+                while (item := self._queue.get()) is not None:
+                    line = json.dumps(item) + "\n"
+                    size += len(line)
+                    if size > self.max_bytes:
+                        self.failed = "recording reached its size limit"
+                        return
+                    f.write(line)
+        except OSError as e:
+            self.failed = f"recording stopped: {e}"
+
+    def close(self) -> None:
+        self._queue.put(None)
+        self._thread.join(5)
+
+
+def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda status, sticks: None) -> str:
+    """Relay until q is pressed or something ends it; returns why. The caller closes radio, which disarms."""
+    sent = seen = state = None
+    status = None
+    while True:
+        key = read_key()
+        if key:
+            recorder.add("key", key=key)
+            if key == "q":
+                return "q pressed"
+            if key == "r":
+                radio.reset()
+            else:
+                radio.kill()
+        pocket.poll()
+        if not pocket.alive:
+            radio.kill()
+            recorder.add("pocket lost")
+            return "the Pocket was disconnected"
+        if not radio.process.is_alive():
+            return "the radio process stopped"
+        # no video here: the pilot is the one watching
+        now = time.monotonic()
+        sticks = pocket.latest
+        if sticks:
+            radio.send(sticks.switch(ARM_CHANNEL), command(sticks), Health(now, now))
+            if sent is None or sticks.t - sent >= 0.02:
+                sent = sticks.t
+                recorder.add("sticks", read=sticks.t, ch=sticks.channels,
+                             on=[i + 9 for i, on in enumerate(sticks.switches) if on])
+        if new := radio.status():
+            status = new
+            current = (new.armed, new.fault, new.refused)
+            if current != state or new.quad_seen != seen:
+                state, seen = current, new.quad_seen
+                recorder.add("status", status=asdict(new))
+        show(status, sticks)
+        time.sleep(LOOP_S)

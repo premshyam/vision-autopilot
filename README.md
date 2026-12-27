@@ -156,6 +156,10 @@ image as well.
   a second if the radio process dies in flight.
 - **Blocker before any powered flight:** motor 1 did not start in `btfl_016`/`017`, nor motors 1 and 2 in `btfl_012`. The Mac
   has no way to see this at present.
+- **Pocket to the Mac, measured 2026-12-27:** USB 545 reports a second, longest gap 23 ms. Bluetooth (ELRS BLE Joystick)
+  about 120 a second with regular gaps of up to 89 ms, against the gate's 100 ms limit. So Bluetooth is for the bench, and
+  `tools/relay.py --fly` refuses it. With two USB ports, put the Nomad and the Pocket on a hub and the video dongle on its
+  own port (not tested yet).
 - **VTX pit mode is on while disarmed** (AUX6 900-1200), and the gate needs video before it arms. Check on the bench that
   the disarmed picture is good enough.
 - **Snowcatcher:** update 0.4.0 to 0.4.1. Its author measured 59 ms down to 27-30 ms, light to screen, on an M4 Pro.
@@ -195,6 +199,7 @@ tools use the radio. It never transmits itself: every tool runs as its own proce
 ```bash
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
+uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
