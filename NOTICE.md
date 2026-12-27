@@ -11,6 +11,7 @@ They run as separate programs. It is not affiliated with any project or company 
 | [OpenCV](https://github.com/opencv/opencv), packaged by [opencv-python](https://github.com/opencv/opencv-python) | Apache-2.0, MIT | Feature tracking, optical flow, image handling |
 | [NumPy](https://github.com/numpy/numpy) | BSD-3-Clause and others | Array maths |
 | [hidapi for Python](https://github.com/trezor/cython-hidapi) and [HIDAPI](https://github.com/libusb/hidapi) | BSD-3-Clause, among a choice of licences | Reading the Pocket over USB |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | MIT | Serving the tools to AI agents |
 | [Textual](https://github.com/Textualize/textual) and [Rich](https://github.com/Textualize/rich) | MIT | The terminal app |
 | [pytest](https://github.com/pytest-dev/pytest) | MIT | Tests |
 

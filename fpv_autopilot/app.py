@@ -343,10 +343,15 @@ def hand_over(name: str, args: list[str]) -> None:
 def main() -> None:
     names = "\n".join(f"  {t.key:<9} {t.name}{'  (SPINS MOTORS)' if t.radio == catalog.ARMS else ''}" for t in catalog.TOOLS)
     ap = argparse.ArgumentParser(prog="./autopilot", formatter_class=argparse.RawDescriptionHelpFormatter,
-                                 description="Open the terminal app, or run one tool straight away.", epilog="tools:\n" + names)
-    ap.add_argument("tool", nargs="?", choices=list(catalog.BY_KEY), metavar="tool")
+                                 description="Open the terminal app, or run one tool straight away.", epilog="tools:\n" + names +
+                                 "\n\nfor AI agents:\n  mcp       serve the tools over MCP on stdin and stdout; it cannot arm")
+    ap.add_argument("tool", nargs="?", choices=[*catalog.BY_KEY, "mcp"], metavar="tool")
     if not (key := ap.parse_args().tool):
         Autopilot().run()
+        return
+    if key == "mcp":
+        from . import mcp_server
+        mcp_server.main()
         return
     tool = catalog.BY_KEY[key]
     if problems := catalog.problems(tool, devices.connected()):
