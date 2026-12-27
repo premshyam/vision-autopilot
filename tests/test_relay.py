@@ -85,14 +85,15 @@ def test_sticks_become_a_command_dated_when_they_were_read():
     assert (c.t, c.roll, c.pitch, c.throttle, c.yaw) == (7.0, 50, -20, 1250, 20)
 
 
-def test_only_the_pilots_stick_range_is_opened_up():
+def test_only_stick_range_and_age_differ_from_the_autopilots_limits():
     auto = Limits()
-    assert (auto.tilt_us, auto.yaw_us, auto.throttle_us) == (200, 100, 1400)
-    assert replace(FLY, tilt_us=auto.tilt_us, yaw_us=auto.yaw_us, throttle_us=auto.throttle_us) == auto
+    assert (auto.tilt_us, auto.yaw_us, auto.throttle_us, auto.command_s) == (200, 100, 1400, 0.1)
+    assert replace(FLY, tilt_us=auto.tilt_us, yaw_us=auto.yaw_us, throttle_us=auto.throttle_us,
+                   command_s=auto.command_s) == auto
     assert BENCH == replace(FLY, throttle_us=MIN, command_s=0.2)
 
 
-@pytest.mark.parametrize("limits,age,armed", [(BENCH, 0.18, True), (BENCH, 0.22, False), (FLY, 0.08, True), (FLY, 0.12, False)])
+@pytest.mark.parametrize("limits,age,armed", [(BENCH, 0.18, True), (BENCH, 0.22, False), (FLY, 0.13, True), (FLY, 0.17, False)])
 def test_how_old_the_sticks_may_be(limits, age, armed):
     gate, t = SafetyGate(limits), 10.0
     for arm in (False, True):

@@ -25,7 +25,7 @@ armed stopped all four motors at once, by eye; the Mac noticed 0.12 s after the 
 **Bluetooth is for the bench only.** In a later run the Pocket's Bluetooth data itself showed the arm switch off for 24 ms with
 the switch on, which very likely explains a false disarm of about 25 ms in the first run. It would drop the quad in flight. It
 has not happened over USB (328 s armed). Bluetooth stick gaps reached 133 ms, so bench mode accepts sticks up to 200 ms old;
-`--fly` keeps the 100 ms limit and refuses Bluetooth.
+`--fly` accepts 150 ms and refuses Bluetooth.
 
 **If the Nomad says nothing at all** (`quad heard never`), it is probably in Wi-Fi mode, which it enters about a minute after
 power-on without a signal. Replug it and start within that minute.
