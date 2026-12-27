@@ -8,6 +8,7 @@ dependencies = [
     "opencv-python-headless>=4.10,<5",
     "numpy>=2,<3",
     "hidapi>=0.15,<0.17",
+    "textual>=8.2,<9",
 ]
 
 [dependency-groups]

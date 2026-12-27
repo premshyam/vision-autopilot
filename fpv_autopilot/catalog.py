@@ -1,0 +1,118 @@
+"""The tools the terminal app offers: what each does, what it needs, and how to start it. No UI here."""
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import devices
+from .frames import BRIDGE
+
+ROOT = Path(__file__).resolve().parents[1]
+VIDEOS = Path(os.environ.get("AUTOPILOT_VIDEOS", "~/Movies/FPV DVR")).expanduser()
+LOGS = Path(os.environ.get("AUTOPILOT_LOGS", ROOT.parent / "blackbox")).expanduser()
+
+NOTHING, TRANSMITS, ARMS = "off", "sends", "MOTORS"  # what a tool does with the radio
+
+
+@dataclass(frozen=True)
+class Tool:
+    key: str
+    group: str
+    name: str
+    about: str
+    steps: tuple[str, ...]
+    args: Callable[[], list[str]]
+    needs: tuple[str, ...] = ()
+    radio: str = NOTHING
+    needs_bridge: bool = False
+
+
+def _nomad(*extra: str) -> Callable[[], list[str]]:
+    return lambda: [devices.nomad_port() or "", *extra]
+
+
+TOOLS = (
+    Tool("sim", "Try it", "Hover simulator",
+         "Flies a simulated quad with the real hover controller and shows how far it strays. A good first thing to run.",
+         ("Takes about 10 seconds.", "Smaller distances are better."), lambda: ["hover_sim.py"]),
+    Tool("testcard", "Try it", "Video test pattern",
+         "Runs the live video path on a moving test pattern, to check that it works on this Mac.",
+         ("Takes 10 seconds.", "Expect about 60 frames per second."),
+         lambda: ["live_check.py", "--test-card", "--seconds", "10"], needs_bridge=True),
+    Tool("video", "Check", "Live video",
+         "Receives the quad's video for 60 seconds and reports frame rate, freezes and tracking.",
+         ("Close FPV_Snowcatcher: it needs the same dongle.", "Power the quad. It doesn't need to arm.",
+          "Keep air moving over it so it doesn't overheat."),
+         lambda: ["live_check.py"], needs=("dongle",), needs_bridge=True),
+    Tool("sticks", "Check", "Pocket sticks",
+         "Shows the Pocket's sticks and switches for 30 seconds. Only reads.",
+         ("Choose a Pocket model with internal and external RF off.", "Move every stick fully and flip every switch."),
+         lambda: ["pocket_check.py"], needs=("pocket",)),
+    Tool("nomad", "Check", "Nomad settings",
+         "Reads the Nomad's settings and changes nothing. It sends disarmed channels while it reads.",
+         ("Switch the Pocket's radio off.", "Takes about 20 seconds."),
+         lambda: ["nomad_telemetry.py", *_nomad()()], needs=("nomad",), radio=TRANSMITS),
+    Tool("link", "Bench", "Radio link",
+         "Sends disarmed channels to the quad and shows what it reports back. It cannot arm.",
+         ("Take the props off.", "Switch the Pocket's radio off.", "Power the quad.", "Press q to stop."),
+         lambda: ["bench.py", *_nomad()()], needs=("nomad",), radio=TRANSMITS),
+    Tool("arm", "Bench", "Arming test",
+         "Arms the real quad at minimum throttle to test starting and stopping the motors. MOTORS WILL SPIN.",
+         ("TAKE THE PROPS OFF. You will be asked to type PROPS OFF.",
+          "Switch the Pocket's radio off, and turn Caps Lock off.",
+          "Hold the quad down, on its battery, with its USB cable unplugged.",
+          "Wait for ANGL* before pressing a.", "a arms and disarms, SPACE kills, q quits.",
+          "If the motors don't stop, unplug the battery."),
+         lambda: ["bench.py", *_nomad("--allow-arm")()], needs=("nomad",), radio=ARMS),
+    Tool("report", "Analyse", "Last bench run",
+         "Summarises the latest bench run: key presses, arming, faults and telemetry gaps.",
+         ("The Bench runs view shows earlier ones.",), lambda: ["bench_report.py"]),
+)
+BY_KEY = {t.key: t for t in TOOLS}
+
+
+def problems(tool: Tool, plugged: frozenset[str]) -> list[str]:
+    """What stops this tool from starting now, each with what to do about it."""
+    out = [f"{k.name} not found. {k.missing}" for k in devices.KINDS if k.key in tool.needs and k.key not in plugged]
+    if "nomad" in tool.needs and "nomad" in plugged and not devices.nomad_port():
+        out.append("The Nomad is plugged in but has no serial port yet. Wait a moment or plug it in again.")
+    if tool.needs_bridge and not BRIDGE.exists():
+        out.append("The video bridge isn't built. Run: cd video-bridge && cargo build --release")
+    return out
+
+
+def warnings(tool: Tool, plugged: frozenset[str]) -> list[str]:
+    if tool.radio == ARMS and "quad" in plugged:
+        return ["The quad is on USB. Betaflight may refuse to arm until it is unplugged and restarted."]
+    return []
+
+
+def command(args: list[str]) -> list[str]:
+    return [sys.executable, str(ROOT / "tools" / args[0]), *args[1:]]
+
+
+def run(args: list[str]) -> int:
+    """Run a tool in this terminal, as its own process, and wait for it."""
+    return subprocess.run(command(args), cwd=ROOT).returncode
+
+
+@dataclass(frozen=True)
+class Flight:
+    video: Path
+    date: str
+    logs: tuple[Path, ...]
+
+    def args(self) -> list[str]:
+        return ["flow_vs_gyro.py", str(self.video), *map(str, self.logs)]
+
+
+def flights(videos: Path = VIDEOS, logs: Path = LOGS) -> list[Flight]:
+    """Recordings, newest first, with the decoded blackbox logs of the same day. Dates come from the names
+    FPV_Snowcatcher gives its files and from the log folders."""
+    by_day: dict[str, list[Path]] = {}
+    for log in sorted(logs.glob("**/*.[0-9][0-9].csv")):
+        by_day.setdefault(log.parent.name, []).append(log)
+    found = [p for p in videos.glob("**/*.mp4") if p.is_file()]
+    return [Flight(p, day := p.name[4:14], tuple(by_day.get(day, ()))) for p in sorted(found, key=lambda p: p.name, reverse=True)]
