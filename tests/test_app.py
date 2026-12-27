@@ -61,7 +61,8 @@ def test_first_screen_tells_a_newcomer_what_to_do(drive):
 def test_what_spins_the_motors_is_never_cut_off(drive):
     for size in ((120, 34), (80, 24)):
         rows = drive(size=size)[1].splitlines()
-        assert any("Arming test" in r and "MOTORS" in r for r in rows), size
+        for name in ("Arming test", "Pocket relay"):
+            assert any(name in r and "MOTORS" in r for r in rows), (size, name)
         assert any("Radio link" in r and "sends" in r for r in rows), size
 
 
@@ -79,7 +80,7 @@ def test_help_opens_and_closes(drive):
 
 def test_filter_and_go_to(drive):
     app, text, _ = drive("slash", *"pocket", "enter")
-    assert list(app.rows) == ["sticks"]
+    assert list(app.rows) == ["sticks", "relay"]
     assert len(drive("slash", *"pocket", "enter", "escape")[0].rows) == len(catalog.TOOLS)
     assert "Nothing matches" in drive("slash", *"zzz")[1]
     assert drive("colon", *"dev", "enter")[0].view == "devices"
@@ -102,12 +103,13 @@ def test_a_tool_missing_its_device_explains_instead_of_starting(drive):
     assert drive("colon", *"arm", "enter", "enter", plugged=ALL)[2] == [["bench.py", "/dev/fake", "--allow-arm"]]
 
 
-def test_only_the_arming_test_can_arm_and_nothing_changes_the_nomad():
+def test_what_can_arm_is_marked_and_nothing_changes_the_nomad():
     for tool in catalog.TOOLS:
         args = tool.args()
-        assert ("--allow-arm" in args) == (tool.key == "arm") == (tool.radio == catalog.ARMS)
-        assert "--set" not in args
-        assert (args[0] in ("bench.py", "nomad_telemetry.py")) == (tool.radio != catalog.NOTHING)
+        assert ("--allow-arm" in args or args[0] == "relay.py") == (tool.radio == catalog.ARMS)
+        assert "--set" not in args and "--fly" not in args
+        assert (args[0] in ("bench.py", "nomad_telemetry.py", "relay.py")) == (tool.radio != catalog.NOTHING)
+        assert tool.radio != catalog.ARMS or "PROPS OFF" in " ".join(tool.steps)
         assert (ROOT / "tools" / args[0]).exists()
     assert "PROPS" in " ".join(catalog.BY_KEY["arm"].steps)
 

@@ -23,6 +23,7 @@ def main():
         pocket = Pocket()
     except OSError:
         sys.exit("no Pocket in joystick mode found: plug in USB and choose USB Joystick (HID) on its screen")
+    print("connected over", "Bluetooth (bench only)" if pocket.wireless else "USB")
     start, last, gap, count, shown = time.monotonic(), None, 0.0, 0, 0.0
     low, high = [9999.0] * 8, [0.0] * 8
     seen = [set() for _ in range(24)]

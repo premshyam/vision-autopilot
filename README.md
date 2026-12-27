@@ -16,30 +16,35 @@ Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (AN
 
 ## Resume here (paused 2026-12-27)
 
-**Next step: check the real Pocket over USB**, because the relay depends on what it sends. Use a model with internal and
-external RF off (a copy of the Meteor75 model keeps ARM on channel 10), choose USB Joystick (HID), then `./autopilot sticks`
-and move every stick and switch. Pass: sticks run from about 988 to 2012 on the right channels, channel 10 follows the arm
-switch, no long gaps, and pulling the cable is noticed.
+**The Pocket relay passed its first props-off bench run on 2026-12-27** (Bluetooth, throttle locked at minimum): five arms
+confirmed by the quad's telemetry, disarm, kill and reset worked, and switching the Pocket off cut the motors 110 ms after
+the last sticks. **Over USB, same day: five arms, 328 s armed, no false disarm or fault**, longest stick gap 33 ms, longest
+telemetry gap 0.14 s. Not yet run with `--fly`. Pulling the Pocket's USB cable while
+armed stopped all four motors at once, by eye; the Mac noticed 0.12 s after the last sticks.
 
-**Then build the relay: Pocket -> Mac -> Nomad, with recording** (not started). The pilot flies through the Mac and the
-safety gate, and the Mac saves sticks, telemetry, video and their timing together. Losing the Pocket must cut the motors. It
-transmits, so it needs a props-off bench test before it is merged. It also gives assisted hover a throttle and a pilot who
-can take over, as long as the Mac is working.
+**Open question: a false disarm over Bluetooth.** Once in 60 s armed, the gate saw the arm switch off for about 25 ms and armed again by
+itself, with the switch on throughout. In flight that would drop the quad. Every switch change is now recorded, so another
+one would show whether the Pocket sent it. It has not happened over USB, but the cause is not known. Stick gaps in the same
+run reached 118 ms over Bluetooth, above the gate's 100 ms limit.
+
+**If the Nomad says nothing at all** (`quad heard never`), it is probably in Wi-Fi mode, which it enters about a minute after
+power-on without a signal. Replug it and start within that minute.
 
 **Waiting for the bench, in any order**
 
 - **Live video:** dongle in, FPV_Snowcatcher closed, quad powered, `./autopilot video`. Pass: about 60 frames per second,
   and no freezes in 5 min (`uv run tools/live_check.py --seconds 300`). Only a test pattern has been tried so far.
-- **10 fresh motor starts at 7% idle, props off:** `./autopilot arm`, quad on battery only, Caps Lock off. For each start:
-  connect battery, wait for `ANGL*`, `a`, watch 3 s, `a`, wait 2 s, unplug battery, wait 5 s. Then pull the blackbox and
-  check that every motor's eRPM leaves 12-19. Any stall: idle alone is not the answer.
+- **Motor 1 fails to start, even at 7% idle. This blocks flying.** On 2026-12-27 it never spun in the first two of 11
+  props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
+  connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
+  motor's eRPM leaves 12-19.
 - **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
 
 **State of the hardware**
 
 - Nomad: pins RX 3 / TX 1, telemetry 1:4. **It won't work in the Pocket until the pins are set back to 4/4.**
-- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-26. Backup `meteor75_20261226_194349.txt`.
-- Logs up to 2026-12-26 `btfl_023` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
+- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-27. Backup `meteor75_20261226_194349.txt`.
+- Logs up to 2026-12-27 `btfl_011` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
 
 **State of the code**
 
@@ -49,7 +54,7 @@ can take over, as long as the Mac is working.
   `cd video-bridge && cargo build --release`), Pocket reader.
 - `./autopilot` is the terminal app and `./autopilot mcp` serves agents. Status and the simulator were run from Devin over
   MCP on 12-27; tools that need hardware have not been.
-- Not started: relay, shadow mode, height control, takeoff and landing, person tracker.
+- Not started: shadow mode, height control, takeoff and landing, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me
@@ -165,6 +170,10 @@ image as well.
   a second if the radio process dies in flight.
 - **Blocker before any powered flight:** motor 1 did not start in `btfl_016`/`017`, nor motors 1 and 2 in `btfl_012`. The Mac
   has no way to see this at present.
+- **Pocket to the Mac, measured 2026-12-27:** USB 545 reports a second, longest gap 23 ms. Bluetooth (ELRS BLE Joystick)
+  about 120 a second with regular gaps of up to 89 ms, against the gate's 100 ms limit. So Bluetooth is for the bench, and
+  `tools/relay.py --fly` refuses it. With two USB ports, put the Nomad and the Pocket on a hub and the video dongle on its
+  own port (not tested yet).
 - **VTX pit mode is on while disarmed** (AUX6 900-1200), and the gate needs video before it arms. Check on the bench that
   the disarmed picture is good enough.
 - **Snowcatcher:** update 0.4.0 to 0.4.1. Its author measured 59 ms down to 27-30 ms, light to screen, on an M4 Pro.
@@ -205,6 +214,7 @@ tools use the radio. It never transmits itself: every tool runs as its own proce
 ```bash
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
+uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
