@@ -16,7 +16,8 @@ from .safety import MID, MIN, Command, Health, Limits
 ARM_CHANNEL = 10
 # The pilot gets the full range of the sticks. The cut-offs for lost signals are the autopilot's own.
 FLY = replace(Limits(), tilt_us=512, yaw_us=512, throttle_us=2012)
-BENCH = replace(FLY, throttle_us=MIN)
+# Bluetooth leaves gaps of up to about 130 ms, which is harmless at minimum throttle. USB, needed to fly, stays under 35.
+BENCH = replace(FLY, throttle_us=MIN, command_s=0.2)
 LOOP_S = 0.01
 LAST_WORDS_S = 0.6  # the quad's telemetry confirms a disarm about 0.3 s after it is sent
 MAX_LOG_BYTES = 20_000_000

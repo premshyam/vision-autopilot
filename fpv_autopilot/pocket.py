@@ -7,8 +7,8 @@ The classic report (EdgeTX, usb_joystick.cpp): 3 bytes of buttons for channels 9
 channels 1 to 8 as 16-bit numbers from 0 to 2048. EdgeTX 2.11 adds a byte for the battery; 2.10 doesn't have it. Joystick mode "Advanced" sends something else.
 
 Bluetooth is ExpressLRS's BLE Joystick mode (devBLE.cpp), which stops the Pocket's own radio link. Measured on 2026-12-27:
-about 120 reports a second with gaps up to 89 ms, against 23 ms over USB. The safety gate cuts the motors when sticks are
-100 ms old, so Bluetooth is for the bench only.
+about 120 reports a second with gaps up to 133 ms, against 33 ms over USB, and twice a false arm switch "off" of about 25
+ms. The safety gate cuts the motors in flight when sticks are 100 ms old, so Bluetooth is for the bench only.
 """
 import struct
 import time

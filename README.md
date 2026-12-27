@@ -22,10 +22,10 @@ the last sticks. **Over USB, same day: five arms, 328 s armed, no false disarm o
 telemetry gap 0.14 s. Not yet run with `--fly`, which passes the sticks through at full range; only the autopilot is limited. Pulling the Pocket's USB cable while
 armed stopped all four motors at once, by eye; the Mac noticed 0.12 s after the last sticks.
 
-**Open question: a false disarm over Bluetooth.** Once in 60 s armed, the gate saw the arm switch off for about 25 ms and armed again by
-itself, with the switch on throughout. In flight that would drop the quad. Every switch change is now recorded, so another
-one would show whether the Pocket sent it. It has not happened over USB, but the cause is not known. Stick gaps in the same
-run reached 118 ms over Bluetooth, above the gate's 100 ms limit.
+**Bluetooth is for the bench only.** In a later run the Pocket's Bluetooth data itself showed the arm switch off for 24 ms with
+the switch on, which very likely explains a false disarm of about 25 ms in the first run. It would drop the quad in flight. It
+has not happened over USB (328 s armed). Bluetooth stick gaps reached 133 ms, so bench mode accepts sticks up to 200 ms old;
+`--fly` keeps the 100 ms limit and refuses Bluetooth.
 
 **If the Nomad says nothing at all** (`quad heard never`), it is probably in Wi-Fi mode, which it enters about a minute after
 power-on without a signal. Replug it and start within that minute.

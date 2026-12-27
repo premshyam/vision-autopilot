@@ -13,7 +13,7 @@ from test_radio import ROOT, FakeNomad, assert_cut, drain
 
 from fpv_autopilot.pocket import Sticks
 from fpv_autopilot.relay import BENCH, FLY, Recorder, command
-from fpv_autopilot.safety import ANGLE, ARM, MIN, THROTTLE, TURTLE, Limits
+from fpv_autopilot.safety import ANGLE, ARM, MIN, THROTTLE, TURTLE, Command, Health, Limits, SafetyGate
 
 REST, ARMED, HOVER = "1500 1500 988 1500 0", "1500 1500 988 1500 1", "1550 1480 1250 1520 1"
 
@@ -89,7 +89,20 @@ def test_only_the_pilots_stick_range_is_opened_up():
     auto = Limits()
     assert (auto.tilt_us, auto.yaw_us, auto.throttle_us) == (200, 100, 1400)
     assert replace(FLY, tilt_us=auto.tilt_us, yaw_us=auto.yaw_us, throttle_us=auto.throttle_us) == auto
-    assert BENCH == replace(FLY, throttle_us=MIN)
+    assert BENCH == replace(FLY, throttle_us=MIN, command_s=0.2)
+
+
+@pytest.mark.parametrize("limits,age,armed", [(BENCH, 0.18, True), (BENCH, 0.22, False), (FLY, 0.08, True), (FLY, 0.12, False)])
+def test_how_old_the_sticks_may_be(limits, age, armed):
+    gate, t = SafetyGate(limits), 10.0
+    for arm in (False, True):
+        t += 0.02
+        gate.step(t, arm, Command(t), Health(t, t, t))
+    read = t
+    while t < read + age:
+        t += 0.01
+        channels = gate.step(t, True, Command(read), Health(t, t, t))
+    assert (channels[ARM] > 1800) == armed
 
 
 def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
