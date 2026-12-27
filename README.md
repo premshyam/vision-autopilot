@@ -185,6 +185,14 @@ one kill key, an empty room.
 
 ```bash
 uv sync
+./autopilot            # the terminal app: start here. Press ? inside for help
+./autopilot --help     # shortcuts that run one tool straight away
+```
+
+Start with the hover simulator, which needs no hardware. The app shows what is plugged in, what each tool needs and which
+tools use the radio. It never transmits itself: every tool runs as its own process. The same tools by hand:
+
+```bash
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
