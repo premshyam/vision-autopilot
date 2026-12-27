@@ -23,12 +23,12 @@ ENV = os.environ | {"PYTHONPATH": str(ROOT)}
 class FakeNomad:
     """The far end of a pseudo serial port: records channel frames and sends attitude at 10 Hz."""
 
-    def __init__(self):
+    def __init__(self, talking=True):
         self.master, self.slave = pty.openpty()
         tty.setraw(self.slave)
         self.path = os.ttyname(self.slave)
         os.set_blocking(self.master, False)
-        self.frames, self.parser, self.talking, self.running = [], crsf.Parser(), True, True
+        self.frames, self.parser, self.talking, self.running = [], crsf.Parser(), talking, True
         self.thread = threading.Thread(target=self._run)
         self.thread.start()
 

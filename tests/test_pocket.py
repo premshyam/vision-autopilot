@@ -89,6 +89,14 @@ def test_poll_keeps_the_newest_and_ignores_unreadable(usb):
     assert p.poll() == 0 and p.latest.t == before
 
 
+def test_every_switch_change_is_reported_even_within_one_poll(usb):
+    usb.queue = [report(on=(10,)), report(), report(on=(10,)), report(on=(10,))]
+    p, seen = Pocket(), []
+    p.on_switch = lambda s: seen.append(s.switch(10))
+    p.poll()
+    assert seen == [False, True]
+
+
 @pytest.mark.parametrize("error", [OSError("read error"), ValueError("not open")])
 def test_unplugging_is_final(usb, error):
     usb.queue = [report(), error, report()]

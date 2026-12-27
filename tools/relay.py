@@ -44,7 +44,7 @@ def main():
     limits = FLY if args.fly else BENCH
     recorder = Recorder(args.log_dir / time.strftime("relay_%Y%m%d_%H%M%S.jsonl"))
     recorder.add("start", wall=time.time(), fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
-    shown = 0.0
+    shown, began = 0.0, time.monotonic()
 
     def key():
         return os.read(sys.stdin.fileno(), 1).decode(errors="replace") if select.select([sys.stdin], [], [], 0)[0] else ""
@@ -55,12 +55,14 @@ def main():
         if now - shown < 0.25 or not status:
             return
         shown, tel = now, status.telemetry
+        silent = " | NOMAD SILENT: it may be in Wi-Fi mode. Replug it and restart within a minute" if (
+            not tel and now - began > 5) else ""
         heard = f"{now - status.quad_seen:.1f}s ago" if status.quad_seen else "never"
         pilot = " ".join(f"{c:.0f}" for c in sticks.channels[:4]) + \
             f" arm {'ON' if sticks.switch(ARM_CHANNEL) else 'off'}" if sticks else "no sticks yet"
         print(f"\r\033[K{'ARMED' if status.armed else 'disarmed'} | fault {status.fault} | refused {status.refused} | "
               f"sticks {pilot} | quad heard {heard} | battery {(tel.get(crsf.BATTERY) or {}).get('volts')} | "
-              f"mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode')}{' | ' + recorder.failed if recorder.failed else ''}",
+              f"mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode')}{silent}{' | ' + recorder.failed if recorder.failed else ''}",
               end="", flush=True)
 
     signal.signal(signal.SIGINT, signal.default_int_handler)  # a background shell passes on an ignored Ctrl-C

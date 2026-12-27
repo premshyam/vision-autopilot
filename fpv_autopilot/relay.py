@@ -60,6 +60,7 @@ class Recorder:
 
 def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda status, sticks: None) -> str:
     """Relay until q is pressed or something ends it; returns why. The caller closes radio, which disarms."""
+    pocket.on_switch = lambda s: recorder.add("switch", read=s.t, on=[i + 9 for i, on in enumerate(s.switches) if on])
     sent = seen = state = None
     status = None
     while True:

@@ -16,15 +16,17 @@ Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (AN
 
 ## Resume here (paused 2026-12-27)
 
-**Next step: check the real Pocket over USB**, because the relay depends on what it sends. Use a model with internal and
-external RF off (a copy of the Meteor75 model keeps ARM on channel 10), choose USB Joystick (HID), then `./autopilot sticks`
-and move every stick and switch. Pass: sticks run from about 988 to 2012 on the right channels, channel 10 follows the arm
-switch, no long gaps, and pulling the cable is noticed.
+**The Pocket relay passed its first props-off bench run on 2026-12-27** (Bluetooth, throttle locked at minimum): five arms
+confirmed by the quad's telemetry, disarm, kill and reset worked, and switching the Pocket off cut the motors 110 ms after
+the last sticks. Not yet run over USB or with `--fly`.
 
-**Then build the relay: Pocket -> Mac -> Nomad, with recording** (not started). The pilot flies through the Mac and the
-safety gate, and the Mac saves sticks, telemetry, video and their timing together. Losing the Pocket must cut the motors. It
-transmits, so it needs a props-off bench test before it is merged. It also gives assisted hover a throttle and a pilot who
-can take over, as long as the Mac is working.
+**Open question: a false disarm.** Once in 60 s armed, the gate saw the arm switch off for about 25 ms and armed again by
+itself, with the switch on throughout. In flight that would drop the quad. Every switch change is now recorded, so the next
+runs will show whether the Pocket sent it. **Don't use `--fly` until a long armed run over USB shows none.** Stick gaps in the
+same run reached 118 ms over Bluetooth, above the gate's 100 ms limit.
+
+**If the Nomad says nothing at all** (`quad heard never`), it is probably in Wi-Fi mode, which it enters about a minute after
+power-on without a signal. Replug it and start within that minute.
 
 **Waiting for the bench, in any order**
 
@@ -49,7 +51,7 @@ can take over, as long as the Mac is working.
   `cd video-bridge && cargo build --release`), Pocket reader.
 - `./autopilot` is the terminal app and `./autopilot mcp` serves agents. Status and the simulator were run from Devin over
   MCP on 12-27; tools that need hardware have not been.
-- Not started: relay, shadow mode, height control, takeoff and landing, person tracker.
+- Not started: shadow mode, height control, takeoff and landing, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me

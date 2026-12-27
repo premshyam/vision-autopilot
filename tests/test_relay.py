@@ -122,6 +122,17 @@ def test_the_wrong_word_transmits_nothing(relay, args, word):
     assert "not confirmed" in r.process.communicate(timeout=10)[0] and not r.nomad.frames
 
 
+@pytest.mark.parametrize("talking", [True, False])
+def test_a_silent_nomad_is_pointed_out(relay, monkeypatch, talking):
+    real = FakeNomad
+    monkeypatch.setitem(globals(), "FakeNomad", lambda: real(talking))
+    r = relay("--fly")
+    r.until(lambda ch: True)
+    time.sleep(6)
+    r.type(b"q")
+    assert ("NOMAD SILENT" in r.process.communicate(timeout=10)[0]) != talking
+
+
 def test_flying_over_bluetooth_is_refused(relay, tmp_path):
     (tmp_path / "only_bluetooth").touch()
     r = relay("--fly")

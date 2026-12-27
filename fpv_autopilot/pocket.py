@@ -75,6 +75,7 @@ class Pocket:
         self.alive = True
         self.unreadable = 0
         self.latest: Sticks | None = None
+        self.on_switch = lambda sticks: None  # called for every report whose switches differ from the one before
 
     def poll(self) -> int:
         """Take in what has arrived; returns how many reports. Check latest.t: old sticks must not be used."""
@@ -89,6 +90,8 @@ class Pocket:
                 break
             count += 1
             if sticks := (decode_ble if self.wireless else decode)(bytes(data), time.monotonic()):
+                if self.latest and sticks.switches != self.latest.switches:
+                    self.on_switch(sticks)
                 self.latest = sticks
             else:
                 self.unreadable += 1
