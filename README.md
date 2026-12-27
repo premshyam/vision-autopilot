@@ -1,0 +1,164 @@
+# Vision autopilot (Meteor75 Pro II)
+
+> **Experimental, and it can spin motors.** It has never flown an aircraft. The limits, channel numbers and settings are for
+> one specific quad. `tools/bench.py --allow-arm` arms for real: take the props off first.
+
+Fly the Meteor75 from the Mac: analog video in, optical flow on the laptop, stick commands out through the
+RadioMaster Nomad. Later: person detection and follow-me. Started 2026-12-26.
+
+**Status: phase 0 done, phase 2 bench tests passed with props off. Blocked on motor starts. `tools/bench.py` transmits.**
+
+```
+Meteor75 VTX --5.8 GHz analog--> T3U Plus --USB 3--> video decoder --> optical flow --> controller
+Meteor75 RX  <--ELRS 2.4 GHz---- Nomad <--USB serial (CRSF)-- stick commands (ANGLE mode)
+             ---telemetry------> Nomad ---USB serial--------> attitude, acc/gyro, battery
+```
+
+## Resume here (paused 2026-12-26, evening)
+
+**Next step: 10 fresh motor starts at 7% idle, props off.** Not started. Quad on battery only, Pocket off, Caps Lock off:
+`uv run tools/bench.py /dev/cu.usbserial-0001 --allow-arm`. For each start: connect battery, wait for `ANGL*`, `a`, watch
+3 s, `a`, wait 2 s, unplug battery, wait 5 s. Then pull the blackbox and check that every motor's eRPM leaves 12-19.
+All clean: idle was probably the cause. Any stall: look at that motor and its connection.
+
+**Also ready to test: live video** (needs the T3U dongle and the quad powered, not the Nomad or motors). Close
+FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per second, no freezes in 5 min
+(`--seconds 300`). Then measure the delay with a flashing light. So far it has only run on a synthetic test card.
+
+**Then, in order:** motion estimator, hover controller, shadow mode.
+
+**State of the hardware**
+
+- Nomad: pins RX 3 / TX 1, telemetry 1:4. **It won't work in the Pocket until the pins are set back to 4/4.**
+- Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash empty. Backup `meteor75_20261226_194349.txt`.
+- Logs up to `btfl_023` are pulled and decoded; the next one is `btfl_024` if it is still 2026-12-26.
+
+**State of the code**
+
+- Done: CRSF codec, optical flow, recording replay, safety gate, radio process, bench tools.
+- Written, untested on real video: `video-bridge/` (Rust, FPV_Snowcatcher 0.4.1's receiver, frames on stdout) and
+  `LiveVideo` in `frames.py`. Build: `cd video-bridge && cargo build --release`. The bridge is GPL-2.0-only.
+- Not started: motion estimator, hover controller, person tracker.
+- Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
+
+## Feasibility: yes for hover, plausible for follow-me
+
+| Piece | Verdict | Evidence |
+|---|---|---|
+| Whole concept | Proven by others | [groundbrain](https://github.com/starman-tech/groundbrain): BetaFPV Air75 + analog + Nomad over USB. 69 takeoffs, 65 reached hold, 30 held 20 s or more, 17 landed by the autopilot. [air75_raptor](https://github.com/Bhakti-A/air75_raptor): 12-17 cm RMS hover, using wall markers and custom firmware |
+| Flow on our video | Works | Measured below |
+| Nomad from the Mac | Works for others | [crsf-tx-bench](https://github.com/elodin-sys/crsf-tx-bench) reports 115200 baud verified on macOS. Needs a pin change, see below. Works here too |
+| Accelerometer over telemetry | Available, limited use | Betaflight 2026.6 `crsf_tlm_accgyro` (off by default). Not tried here |
+| Live frames into Python | Built, not tried on real video | Snowcatcher has no frame output, so `video-bridge/` uses its receiver code directly |
+| Follow a person | Unproven in flight | groundbrain has the code but had not flown it |
+
+### Measured on our own flight (2026-12-25)
+
+`tools/flow_vs_gyro.py` ran flow on the three DVR recordings, 720x480, every second frame (30 Hz):
+
+- Flow was usable on 99.6-100% of frames, with a median of 94-114 inlier points, at about 1.6 ms per frame on the M2.
+- `FPV_2026-12-25_21-31-19_A1.mp4` matches blackbox `btfl_031` (249 s overlap). Fitted on the first half and tested on
+  the second, the gyro predicts the image motion with **r = 0.96 sideways** and **r = 0.90 in rotation**. The flow is
+  measuring real motion, including through analog noise.
+- **Vertical is not validated** (r = -0.07). Pitch rates in that flight were tiny (2.4 deg/s spread), so vertical image
+  motion was mostly something else. It needs a recording with deliberate pitch and climb movements.
+- The other two recordings match no log, so they only support the "usable" figure.
+- **2026-12-26 flight** (`FPV_2026-12-26_13-12-30_A1.mp4` + `btfl_007`, offset 4.9 s, first 20 s left out because of a
+  bump): **fast vertical motion follows pitch.** With motion slower than about 0.5 s filtered out, r = 0.88-0.90 on the
+  unseen half, both ways round. The pitch gain (-1.9 px per degree) is the same size as the yaw gain (+1.9 to +2.0), as
+  expected from one lens. Several filter lengths were tried: r falls to 0.75-0.78 at 1 s, 0.36 at 2 s and 0.19-0.27
+  unfiltered. The 12-25 flight is weaker (0.34-0.43 at 0.5 s).
+- **Slow vertical motion is still not validated.** Rotation doesn't explain it. It may be real climbing and sinking, but
+  nothing on the quad measures height, so a known height or a marker is needed to check.
+
+## What the accelerometer can and can't do
+
+- It can't replace a range sensor. Position is acceleration integrated twice, so a 1 degree tilt error (0.17 m/s2)
+  becomes about 8.5 m of position error in 10 s.
+- It is useful over fractions of a second: bridging the video delay and dropped frames.
+- Rate is limited by ELRS. At 250 Hz and telemetry 1:2 the link carries 4922 bps, so at most about 28 AccGyro frames
+  (22 bytes) per second with nothing else sent. At low ratios it is unusable.
+- The gyro and attitude matter more than the accelerometer: they remove the rotation part of the flow.
+
+**The missing quantity is scale.** One camera sees angles, not metres: 5 cm at 1 m looks like 10 cm at 2 m. Options:
+hold in image units (enough to hover), print an ArUco marker of known size (real metres), or use a person's apparent
+height for follow distance.
+
+**Barometer:** the Meteor75's flight controller has none, so there is nothing to leave out. Height has to come from the
+image as well.
+
+## Constraints specific to our setup
+
+- **Camera points forward and up.** Flow is measured against walls, not the floor, so forward/back shows up as image
+  scale, the weakest signal. In the DVR frames much of the view is ceiling, and people sit low, near the ducts and OSD.
+  Follow-me needs a lower camera angle.
+- **ARM is on AUX6 (channel 10)**, ANGLE is AUX2 high, turtle is AUX5 high and must stay low. (Backup
+  `meteor75_20261225_164245.txt`.)
+- **Nomad on USB is exclusive.** Its CRSF pins move from 4/4 to RX 3 / TX 1 on `http://10.0.0.1/hardware.html`; it then
+  won't work in the Pocket until they are restored. Save the original page first. It needs 2S-4S on the XT30 for
+  full RF power.
+- **Nomad and Pocket share a bind phrase:** never transmit from both at once. So the Pocket can't take over in flight
+  when the Mac drives the Nomad.
+- **Decided 2026-12-26: Mac -> Nomad -> drone, Pocket off.** No pilot override, so the kill key and the safety gate are
+  the only ways to stop the quad.
+- **Safety gate built 2026-12-26 (`fpv_autopilot/safety.py`), offline only.** It cuts the motors and latches on lost
+  video (0.25 s), tracking (0.5 s), telemetry (1 s) or commands (0.1 s), a stalled loop, a bad number, or the kill key.
+  Sticks are limited to +/-200 us tilt, +/-100 us yaw and 1400 us throttle. These numbers are first guesses, not flight
+  tested. It can't help if the program dies: that relies on receiver failsafe, which phase 2 must prove.
+- **ANGLE leans forward when the gyro is calibrated cold:** about -120 us of pitch was needed to hover, 60% of the backward
+  tilt limit. Warming up for 2 min and recalibrating cut it to about -28 us on average, -57 at most (12-26, `btfl_009`). Do this before every
+  autopilot flight; the hover controller must still learn the small remainder.
+- **Radio link built 2026-12-26 (`fpv_autopilot/radio.py`), verified on the bench with the real Nomad.** It and the safety gate
+  run in their own process, so a crashed or frozen vision program still ends in disarm. If the Mac, the cable or the radio
+  process itself dies, ELRS 4.1.0 repeats the last channels for up to 1 s, then the quad's failsafe has to act.
+- **Nomad pins moved to RX 3 / TX 1 on 2026-12-26** (checked by eye). Originals: 4/4, backed up
+  privately, because Nomad exports contain the bind ID. Telemetry ratio changed from Standard to
+  **1:4** with `tools/nomad_telemetry.py`: attitude now arrives every 0.10 s (longest gap 0.14 s in 65 s) instead of
+  every 3.1 s. The quad also needed `feature TELEMETRY`.
+- **Bench failure tests, props off, 2026-12-26 (blackbox `btfl_020`-`023`, throttle at minimum):** vision program frozen or
+  crashed: motors stopped in about 0.2 s or less. Radio process killed: about 2.5 s (the Nomad repeats the last command for
+  about 1 s, then the quad disarmed 1.4 s after noticing the loss). Nomad unplugged: about 1.5 s. The last two ended in
+  a failsafe disarm (reason 1). Not tested above minimum throttle. Expect the last tilt and throttle to be held for over
+  a second if the radio process dies in flight.
+- **Blocker before any powered flight:** motor 1 did not start in `btfl_016`/`017`, nor motors 1 and 2 in `btfl_012`. The Mac
+  has no way to see this at present.
+- **VTX pit mode is on while disarmed** (AUX6 900-1200), and the gate needs video before it arms. Check on the bench that
+  the disarmed picture is good enough.
+- **Snowcatcher:** update 0.4.0 to 0.4.1. Its author measured 59 ms down to 27-30 ms, light to screen, on an M4 Pro.
+  groundbrain worked with about 130 ms.
+
+## Phases
+
+Each phase has a pass condition; don't start the next one without it.
+
+- [x] **0. Offline flow** on DVR + blackbox.
+- [ ] **1. Live frames** into Python, delay measured with a flashing light. Pass: under 130 ms, no freezes in 5 min.
+- [ ] **2. Radio link, props off.** Telemetry rates measured; channels checked in Betaflight's Receiver tab. Pass:
+      killing the program, unplugging USB and freezing the loop each stop the motors.
+- [ ] **3. Shadow mode.** Pilot flies; the program logs the commands it would send. Pass: corrections point the right
+      way on all axes, vertical flow validated.
+- [ ] **4. Assisted hover.** Program controls sideways only, then forward/back, then throttle. Pass: 20 s hold, 5 times.
+- [ ] **5. Takeoff and landing.**
+- [ ] **6. Follow-me.** Detector in shadow mode first, then yaw only, then distance. Loss of target means hover.
+
+**Before phase 3:** fix the motor start failures (motors 1, 2 and 3 have each failed at least once). An autopilot takeoff with a stopped
+motor flips the quad.
+
+Rules for any phase with props: ANGLE mode only, throttle cap, motors cut on lost video, lost tracking or lost link,
+one kill key, an empty room.
+
+## Use
+
+```bash
+uv sync
+uv run pytest
+uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
+uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
+```
+
+groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as references, don't paste code in.
+
+## Licence
+
+GPL-2.0-only, see `LICENSE`. `video-bridge/` builds on [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher)
+(GPL-2.0).
