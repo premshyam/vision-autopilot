@@ -201,6 +201,22 @@ uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 
 groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as references, don't paste code in.
 
+## For AI agents (MCP)
+
+`./autopilot mcp` serves the same tools over MCP on stdin and stdout. Most clients take a configuration like this:
+
+```json
+{"mcpServers": {"autopilot": {"command": "/path/to/vision-autopilot/autopilot", "args": ["mcp"]}}}
+```
+
+- Agents can see the devices, recordings and bench runs, and start, watch and stop tools, one at a time.
+- **They cannot arm.** The arming test asks a person to type `PROPS OFF`, so only a person can start it. Changing the
+  Nomad's settings isn't offered either.
+- Tools that transmit disarmed channels have a separate call, marked as risky so that clients can ask before each use. The
+  agent must also say that nobody is flying. The server can't check that, so don't auto-approve `start_radio_tool`.
+- A running tool is stopped when the agent disconnects, and after a time limit (60 s for the radio link).
+- This limits the MCP server only. An agent that can also run shell commands could start any tool directly.
+
 ## Contributing, credits and licence
 
 See `CONTRIBUTING.md` for the safety and branching rules, and `NOTICE.md` for the projects this one uses and learned from,
