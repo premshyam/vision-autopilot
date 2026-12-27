@@ -17,7 +17,13 @@ def test_axes_and_switches():
     assert [ch for ch in range(9, 33) if s.switch(ch)] == [10, 17, 32]
 
 
-@pytest.mark.parametrize("bad", [b"", report()[:-1], report() + b"\0", report((2049,) + (1024,) * 7)])
+def test_real_report_from_an_older_edgetx():
+    """Captured from the Pocket on 2026-12-27, at rest: 19 bytes, without the battery."""
+    s = decode(bytes.fromhex("000000fb0301040000f10300040000000000 00"), 1.0)
+    assert s.channels == (1497.5, 1500.5, 988, 1492.5, 1500, 988, 988, 988) and not any(s.switches)
+
+
+@pytest.mark.parametrize("bad", [b"", report()[:-2], report() + b"\0", report((2049,) + (1024,) * 7)])
 def test_other_reports_are_refused(bad):
     assert decode(bad, 0) is None
 
