@@ -1,0 +1,63 @@
+import sys
+import types
+
+import pytest
+
+from fpv_autopilot.pocket import PRODUCT, REPORT, VENDOR, Pocket, decode
+
+
+def report(axes=(1024,) * 8, on=()):
+    bits = sum(1 << (ch - 9) for ch in on)
+    return REPORT.pack(*bits.to_bytes(3, "little"), *axes, 80)
+
+
+def test_axes_and_switches():
+    s = decode(report((0, 2048, 1024, 780, 1024, 1024, 1024, 1024), on=(10, 17, 32)), 5.0)
+    assert s.t == 5.0 and s.channels[:4] == (988, 2012, 1500, 1378)
+    assert [ch for ch in range(9, 33) if s.switch(ch)] == [10, 17, 32]
+
+
+@pytest.mark.parametrize("bad", [b"", report()[:-1], report() + b"\0", report((2049,) + (1024,) * 7)])
+def test_other_reports_are_refused(bad):
+    assert decode(bad, 0) is None
+
+
+@pytest.fixture
+def usb(monkeypatch):
+    class Device:
+        queue: list = []
+
+        def open(self, vendor, product):
+            assert (vendor, product) == (VENDOR, PRODUCT)
+
+        def set_nonblocking(self, on):
+            assert on
+
+        def read(self, size):
+            item = self.queue.pop(0) if self.queue else []
+            if isinstance(item, Exception):
+                raise item
+            return list(item)
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "hid", types.SimpleNamespace(device=Device))
+    return Device
+
+
+def test_poll_keeps_the_newest_and_ignores_unreadable(usb):
+    usb.queue = [report(on=(10,)), report((500,) + (1024,) * 7), b"abc"]
+    p = Pocket()
+    assert p.poll() == 3 and p.unreadable == 1
+    assert p.latest.channels[0] == 1238 and not p.latest.switch(10)
+    before = p.latest.t
+    assert p.poll() == 0 and p.latest.t == before
+
+
+@pytest.mark.parametrize("error", [OSError("read error"), ValueError("not open")])
+def test_unplugging_is_final(usb, error):
+    usb.queue = [report(), error, report()]
+    p = Pocket()
+    p.poll()
+    assert not p.alive and p.latest and p.poll() == 0
