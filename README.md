@@ -187,6 +187,7 @@ one kill key, an empty room.
 uv sync
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
+uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
 

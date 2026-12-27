@@ -10,6 +10,7 @@ They run as separate programs. It is not affiliated with any project or company 
 | [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher) by Astro-Pete | GPL-2.0 | The whole analog video receiver and decoder behind `video-bridge/` |
 | [OpenCV](https://github.com/opencv/opencv), packaged by [opencv-python](https://github.com/opencv/opencv-python) | Apache-2.0, MIT | Feature tracking, optical flow, image handling |
 | [NumPy](https://github.com/numpy/numpy) | BSD-3-Clause and others | Array maths |
+| [hidapi for Python](https://github.com/trezor/cython-hidapi) and [HIDAPI](https://github.com/libusb/hidapi) | BSD-3-Clause, among a choice of licences | Reading the Pocket over USB |
 | [pytest](https://github.com/pytest-dev/pytest) | MIT | Tests |
 
 FPV_Snowcatcher is itself a Rust port of these projects, as listed in its own notice:
@@ -50,6 +51,7 @@ No code was copied from these.
 | [crsf-tx-bench](https://github.com/elodin-sys/crsf-tx-bench) | None stated | Driving an ELRS module over USB from macOS |
 | [ExpressLRS](https://github.com/ExpressLRS/ExpressLRS) | GPL-3.0 | Its source and docs: what the Nomad does when commands stop, and how its settings are read and changed |
 | [Betaflight](https://github.com/betaflight/betaflight) | GPL-3.0 | Its source and docs: telemetry, flight modes, arming and failsafe behaviour |
+| [EdgeTX](https://github.com/EdgeTX/edgetx) | GPL-2.0 | Its source: the format of the Pocket's USB joystick reports |
 | [Betaflight blackbox-tools](https://github.com/betaflight/blackbox-tools) | GPL-3.0 | Decodes the flight logs that `tools/flow_vs_gyro.py` reads |
 | [CRSF specification](https://github.com/tbs-fpv/tbs-crsf-spec) by Team BlackSheep | See its repository | The radio protocol |
 
