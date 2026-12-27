@@ -158,7 +158,7 @@ uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 
 groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as references, don't paste code in.
 
-## Licence
+## Contributing, credits and licence
 
-GPL-2.0-only, see `LICENSE`. `video-bridge/` builds on [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher)
-(GPL-2.0).
+See `CONTRIBUTING.md` for the safety and branching rules, and `NOTICE.md` for the projects this one uses and learned from,
+above all [FPV_Snowcatcher](https://github.com/Astro-Pete/fpv-snowcatcher). Licence: GPL-2.0-only, see `LICENSE`.
