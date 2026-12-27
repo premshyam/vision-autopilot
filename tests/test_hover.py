@@ -60,6 +60,16 @@ def test_stale_tracking_drops_to_trim_and_a_gap_starts_a_new_hold():
     assert h.command(2.0, 1250).roll == pytest.approx(trim)
 
 
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_a_bad_number_is_ignored(bad):
+    good, h = HoverController(forward=True), HoverController(forward=True)
+    for c in (good, h):
+        fed(c, sideways=5, zoom=0.05)
+    h.update(Drift(0.45, bad, 0, 0))
+    h.update(Drift(0.45, 0, 0, bad))
+    assert h.command(0.45, 1250) == good.command(0.45, 1250)
+
+
 def test_holds_in_still_air_and_drifts_away_without_control():
     assert strays(CALM) < 0.1
     assert strays(World(), HoverController(Gains(0, 0, 0), forward=True)) > 2

@@ -72,6 +72,8 @@ class HoverController:
         self.tracking_at = None
 
     def update(self, drift: Drift) -> None:
+        if not (math.isfinite(drift.sideways) and math.isfinite(drift.zoom)):
+            return
         dt = drift.t - self.tracking_at if self.tracking_at is not None else 0.0
         if dt < 0:
             return
