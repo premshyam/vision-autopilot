@@ -8,6 +8,7 @@ from fpv_autopilot.safety import Command, Health
 
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
     radio = RadioProcess(sys.argv[1])
     print(radio.process.pid, flush=True)
     start = time.monotonic()

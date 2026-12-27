@@ -31,7 +31,9 @@ for i, (lock, level) in enumerate({pictures!r}):
         monkeypatch.setattr(frames, "BRIDGE", script)
         live = frames.LiveVideo()
         opened.append(live)
-        time.sleep(0.5 + 0.03 * len(pictures))
+        end = time.monotonic() + 10
+        while live.received < len(pictures) and time.monotonic() < end:
+            time.sleep(0.01)
         return live
     opened = []
     yield make
