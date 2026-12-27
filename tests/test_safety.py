@@ -119,6 +119,16 @@ def test_kill_is_latched_until_reset_and_switch_cycled():
     assert is_armed(r.step())
 
 
+def test_an_unknown_switch_is_not_a_switch_seen_off():
+    r = Rig()
+    assert_safe(r.step(arm=None))
+    assert_safe(r.step())
+    r.step(arm=False)
+    assert is_armed(r.step())
+    assert_safe(r.step(arm=None))
+    assert_safe(r.step())
+
+
 def test_kill_works_before_arming():
     r = Rig()
     r.gate.kill()

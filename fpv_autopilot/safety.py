@@ -68,10 +68,13 @@ class SafetyGate:
         self.armed = self._released = False
         self.fault = self.refused = self._last = None
 
-    def step(self, now: float, arm: bool, command: Command | None, health: Health) -> list[float]:
+    def step(self, now: float, arm: bool | None, command: Command | None, health: Health) -> list[float]:
+        """arm is the pilot's switch. None means unknown: it disarms, but doesn't count as having seen the switch off."""
         problem = self._problem(now, command, health)
         self._last = now
-        if not arm:
+        if arm is None:
+            self.armed = self._released = False
+        elif not arm:
             self.armed, self._released, self.refused = False, True, None
         elif self.armed:
             if problem:

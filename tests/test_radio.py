@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from fpv_autopilot import crsf
-from fpv_autopilot.radio import Radio, open_serial
-from fpv_autopilot.safety import ARM, THROTTLE
+from fpv_autopilot.radio import Radio, Request, open_serial
+from fpv_autopilot.safety import ARM, THROTTLE, Command, Health, SafetyGate
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = os.environ | {"PYTHONPATH": str(ROOT)}
@@ -169,6 +169,16 @@ def test_silent_quad_disarms(nomad, start):
     nomad.talking = False
     time.sleep(2)
     assert_cut(nomad, t, within=1.4)
+
+
+@pytest.mark.parametrize("first", [Request(), Request(kill=True), Request(reset=True)])
+def test_a_message_without_the_switch_never_allows_arming(first):
+    gate = SafetyGate()
+    for i, r in enumerate((first, *[Request(True, Command(0))] * 5)):
+        t = 1 + i / 50
+        if r.reset:
+            gate.reset()
+        assert gate.step(t, r.arm, Command(t), Health(t, t, t))[ARM] < 1200
 
 
 def test_port_is_exclusive_and_unplugging_is_noticed():

@@ -90,8 +90,9 @@ class Radio:
 
 @dataclass(frozen=True)
 class Request:
-    """What the vision program wants. Its health.telemetry is ignored: the radio process fills that in itself."""
-    arm: bool = False
+    """What the vision program wants. Its health.telemetry is ignored: the radio process fills that in itself.
+    arm is None in messages that say nothing about the switch."""
+    arm: bool | None = None
     command: Command | None = None
     health: Health = field(default_factory=Health)
     kill: bool = False
