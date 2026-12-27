@@ -25,7 +25,7 @@ All clean: idle was probably the cause. Any stall: look at that motor and its co
 FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per second, no freezes in 5 min
 (`--seconds 300`). Then measure the delay with a flashing light. So far it has only run on a synthetic test card.
 
-**Then, in order:** hover controller, shadow mode.
+**Then:** decide how the pilot flies during shadow mode and assisted hover (see "Hover controller"), then shadow mode.
 
 **State of the hardware**
 
@@ -39,7 +39,8 @@ FPV_Snowcatcher, then `uv run tools/live_check.py`. Pass: about 60 frames per se
 - Written, untested on real video: `video-bridge/` (Rust, FPV_Snowcatcher 0.4.1's receiver, frames on stdout) and
   `LiveVideo` in `frames.py`. Build: `cd video-bridge && cargo build --release`. The bridge is GPL-2.0-only.
 - Motion estimator: `fpv_autopilot/motion.py`, checked on three recorded flights, never live (see below).
-- Not started: hover controller, person tracker.
+- Hover controller: `fpv_autopilot/hover.py`, sideways and forward only, flown only in the simulator (see below).
+- Not started: height control, takeoff and landing, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me
@@ -88,6 +89,21 @@ better:
 - With slow motion included, vertical stays at 96-105%: rotation explains almost none of it.
 - **Attitude must be lined up with the video to well under 50 ms.** At 100 ms off, removing rotation makes vertical worse.
   The live delay of both is unknown, so `attitude_lag` has to be measured before shadow mode.
+
+### Hover controller, in a simulator (2026-12-27)
+
+`tools/hover_sim.py` runs the real estimator, controller and safety gate against a simulated quad and a flat wall. The
+simulator assumes perfect height and a wall that is always trackable. Its gusts and drag are guesses, not measurements.
+
+- Worst distance strayed: 0.22 m at 1 m from the wall, 0.63 m at 2.5 m, 1.1 m at 4 m. Without control: 10.8 m.
+- **Stay 1-1.5 m from the wall at first.** Farther away, the same movement shows less in the picture.
+- At 1 m it holds with up to 0.3 s of video delay, starts to swing at 0.4 s and loses it at 0.5 s. At 0.6 m, 0.2 s is
+  already too much.
+- Gusts matter most: four times the assumed gust sends it away.
+- Checked on recordings: the stick-to-tilt curve matches the quad (r = 0.99, about 90 ms lag), and the picture moves the
+  expected way when it leans, on both axes, in all three flights.
+- **Nobody controls height yet.** With the Pocket off, assisted hover needs a pilot's throttle from somewhere. Proposal, not
+  tested: Pocket on USB as a joystick with its own radio off, so its sticks pass through the Mac to the Nomad.
 
 ## What the accelerometer can and can't do
 
