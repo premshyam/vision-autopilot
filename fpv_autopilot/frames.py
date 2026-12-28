@@ -15,6 +15,7 @@ import numpy as np
 class Frame:
     t: float
     image: np.ndarray
+    good: bool = True  # live video: locked to a signal, and not a repeat
 
 
 def replay(path: str, step: int = 1) -> Iterator[Frame]:
@@ -75,9 +76,10 @@ class LiveVideo:
                 self.received += 1
                 self.skipped += number - seq - 1 if seq is not None else 0
                 seq = number
-                if lock >= self.min_lock and fresh:
+                good = lock >= self.min_lock and fresh
+                if good:
                     self.good_at = t
-                self._frame = Frame(t, image)
+                self._frame = Frame(t, image, good)
                 self._changed.notify_all()
         with self._changed:
             self._ended = True

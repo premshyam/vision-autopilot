@@ -48,6 +48,11 @@ power-on without a signal. Replug it and start within that minute.
   connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
   motor's eRPM leaves 12-19.
 - **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
+- **Recording video in the relay: only tried on the test pattern.** `--video` saves the quad's video next to the relay's
+  recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
+  or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
+  stops at 1.5 GB, or when less than 2 GB of disk is free. Bench run first, props off: Nomad on one port, dongle on the other,
+  Pocket over Bluetooth. Flying with it needs a hub for the Nomad and the Pocket.
 
 **State of the hardware**
 
@@ -224,6 +229,7 @@ tools use the radio. It never transmits itself: every tool runs as its own proce
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
+uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
