@@ -51,7 +51,11 @@ power-on without a signal. Replug it and start within that minute.
 - **Tilt data reaches the Mac about 105 ms after the picture it belongs to** (2026-12-28, one props-off run, quad tilted by hand;
   95-115 ms across the well-measured parts, R2 0.84-0.92 at the best offset). Use it as `attitude_lag`. It is the difference between the two, not
   the delay of the video itself. Repeat it with the Pocket on USB and in flight.
-- **Before shadow mode:** set `attitude_lag`, and check the yaw direction with a clean yaw-only turn.
+- **Shadow mode works on recordings, not live** (`tools/shadow.py`). It replays a relay recording through the real estimator and
+  controller, in the order things arrived, and says whether the corrections point the right way. On the saved motion of three
+  old flights they do: lean against change of speed r = 0.23-0.50 sideways and 0.27-0.39 forward, over 246-332 s each. **It still needs
+  a flight recorded with `--video`**, because those three flights had no live timing. Check the yaw direction there too, with a
+  clean yaw-only turn.
 - **Recording video in the relay: worked on the bench, not flown.** `--video` saves the quad's video next to the relay's
   recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
   or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
@@ -77,7 +81,7 @@ power-on without a signal. Replug it and start within that minute.
   `cd video-bridge && cargo build --release`), Pocket reader.
 - `./autopilot` is the terminal app and `./autopilot mcp` serves agents. Status and the simulator were run from Devin over
   MCP on 12-27; tools that need hardware have not been.
-- Not started: shadow mode, height control, takeoff and landing, person tracker.
+- Not started: height control, takeoff and landing, person tracker.
 - Before ANGLE or autopilot flights: 2-3 min powered and still, gyro calibration, then arm.
 
 ## Feasibility: yes for hover, plausible for follow-me
@@ -239,6 +243,7 @@ uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
 uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
+uv run tools/shadow.py                         # what the autopilot would have done in the newest recorded run
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```

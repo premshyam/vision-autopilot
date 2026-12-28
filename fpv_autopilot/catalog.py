@@ -80,6 +80,10 @@ TOOLS = (
     Tool("report", "Analyse", "Last bench run",
          "Summarises the latest bench run: key presses, arming, faults and telemetry gaps.",
          ("The Bench runs view shows earlier ones.",), lambda: ["bench_report.py"]),
+    Tool("shadow", "Analyse", "Shadow mode",
+         "Works out what the autopilot would have done during the newest relay run recorded with video. Only reads files.",
+         ("Record a run first with relay.py --video.", "The first look at a recording takes about 20 seconds."),
+         lambda: ["shadow.py"]),
 )
 BY_KEY = {t.key: t for t in TOOLS}
 
