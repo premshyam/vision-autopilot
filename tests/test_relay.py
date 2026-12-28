@@ -47,7 +47,7 @@ class Relay:
         pytest.fail(f"never happened; last {self.nomad.frames[-1:]}")
 
     def arm(self):
-        self.until(lambda ch: ch[ARM] < 1200)
+        self.until(lambda ch: ch[ARM] < 1200, timeout=30)
         time.sleep(0.5)
         self.put(ARMED)
         return self.until(lambda ch: ch[ARM] > 1800)
@@ -58,7 +58,7 @@ class Relay:
         return self.until(lambda ch: ch[THROTTLE] > 1200)
 
     def log(self):
-        return [json.loads(line) for line in next(self.logs.iterdir()).read_text().splitlines()]
+        return [json.loads(line) for line in next(self.logs.glob("*.jsonl")).read_text().splitlines()]
 
     def close(self):
         if self.process.poll() is None:

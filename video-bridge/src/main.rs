@@ -108,6 +108,11 @@ fn receive(slot: &Slot, stop: &AtomicBool, mhz: u32, gain_db: u32) {
         if state.as_ref() != Some(&s.state) {
             log::info!("{:?}", s.state);
             state = Some(s.state.clone());
+            // after too many stalls the receiver waits for someone to press a key, which nobody can do here
+            if matches!(&s.state, RadioState::Error(e) if e.contains("keeps failing")) {
+                drop(live);
+                std::process::exit(3);
+            }
         }
         if reported.elapsed() > Duration::from_secs(5) {
             reported = Instant::now();

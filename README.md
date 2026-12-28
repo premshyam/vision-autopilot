@@ -54,6 +54,10 @@ power-on without a signal. Replug it and start within that minute.
   or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
   stops at 1.5 GB, or when less than 2 GB of disk is free. Bench run first, props off: Nomad on one port, dongle on the other,
   Pocket over Bluetooth. Flying with it needs a hub for the Nomad and the Pocket.
+- **`--video` failed with the real devices three times on 2026-12-28, cause unknown.** The dongle's stream stalled 8 times and
+  gave up each time. FPV_Snowcatcher and `live_check.py` both kept streaming beside the plain relay when they were started first
+  with the quad on, though `live_check.py` still had one 1.9 s gap. So `--video` now waits for 3 s of steady video before it asks
+  for the Nomad and starts the radio. Not yet tried with the real devices.
 
 **State of the hardware**
 

@@ -2,6 +2,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 
 import cv2
@@ -22,7 +23,7 @@ class Pictures:
 
     def __init__(self, frames):
         self.frames = list(frames)
-        self.process = type("P", (), {"poll": lambda _: None if self.frames else 0})()
+        self.process = type("P", (), {"poll": lambda _: None if self.frames else 0, "returncode": 0})()
 
     def next(self, after, timeout):
         time.sleep(0.002)
@@ -100,7 +101,7 @@ def test_the_relay_records_video_on_the_clock_of_the_sticks(relay):  # noqa: F81
     pictures, times = read(path)
     sticks = [e["read"] for e in log if e["event"] == "sticks"]
     assert "(video saved)" in out and len(pictures) == len(times) > 150
-    assert times[0] < sticks[-1] and sticks[0] < times[-1] < log[-1]["t"]
+    assert times[0] < sticks[0] < sticks[-1] < times[-1] < time.monotonic()
     assert np.median(np.diff(times)) == pytest.approx(1 / 59.94, abs=0.002)
     assert any(e["event"] == "video" and e.get("fps", 0) > 50 for e in log)
 
@@ -144,3 +145,20 @@ def test_a_killed_recorder_still_leaves_a_readable_video(tmp_path):
     log.close()
     pictures, times = read(log.path)
     assert "STOPPED" in log.state() and 100 < len(pictures) and abs(len(times) - len(pictures)) < 60
+
+
+def test_a_stream_that_gave_up_is_named(tmp_path):
+    live = Pictures([picture(1)])
+    live.process = type("P", (), {"poll": lambda _: None if live.frames else 3, "returncode": 3})()
+    assert "kept stalling" in record(tmp_path / "a.mkv", live, lambda: False, lambda r: None)
+
+
+@pytest.mark.parametrize("exits,shown", [("sys.exit(3)", "kept stalling"), ("sys.exit(1)", "bridge stopped")])
+def test_without_steady_video_the_radio_never_starts(relay, tmp_path, monkeypatch, exits, shown):  # noqa: F811
+    bridge = tmp_path / "bridge"
+    bridge.write_text(f"#!{sys.executable}\nimport sys, time\ntime.sleep(1)\n{exits}\n")
+    bridge.chmod(0o755)
+    monkeypatch.setenv("VIDEO_BRIDGE", str(bridge))
+    r = relay("--fly", "--video", "test-card")
+    out = r.process.communicate(timeout=20)[0]
+    assert "no steady video" in out and shown in out and not r.nomad.frames

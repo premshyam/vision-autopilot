@@ -22,6 +22,8 @@ MAX_BYTES = 1_500_000_000  # about 10 minutes
 MIN_FREE_BYTES = 2_000_000_000
 REPORT_S = 0.5
 STALE_S = 2.0
+STEADY_FPS = 55
+GAVE_UP = 3  # the bridge's exit code after too many stalls
 SWITCH_S = 10.0  # the bridge needs a few seconds to move the dongle from USB 2 to USB 3
 
 
@@ -45,7 +47,7 @@ def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_fr
                         times.write(f"{frame.t:.6f}\n")
                         count += 1
                 elif live.process.poll() is not None:
-                    return "the video bridge stopped"
+                    return "the dongle's stream kept stalling" if live.process.returncode == GAVE_UP else "the video bridge stopped"
                 if (now := time.monotonic()) - reported >= REPORT_S:
                     report({"fps": round((count - before) / (now - reported)), "frames": count, "skipped": live.skipped})
                     before, reported = count, now
@@ -90,6 +92,16 @@ class VideoLog:
         if self._report.get("usb2"):
             return "NO VIDEO: the dongle did not switch to USB 3. Unplug it for 10 seconds, then restart"
         return f"video {fps} fps" if (fps := self._report.get("fps")) else "NO VIDEO"
+
+    def wait_steady(self, seconds: float = 3.0, timeout: float = 60.0) -> bool:
+        """Wait for a picture that keeps up a full frame rate for a while. False if that doesn't happen."""
+        end, since = time.monotonic() + timeout, None
+        while (now := time.monotonic()) < end and self.process.poll() is None:
+            since = (since or now) if self._report.get("fps", 0) >= STEADY_FPS and now - self._heard < STALE_S else None
+            if since and now - since >= seconds:
+                return True
+            time.sleep(0.05)
+        return False
 
     def close(self) -> None:
         self.process.stdin.close()

@@ -8,7 +8,8 @@ The Pocket's own radio must be off. Bluetooth works for the bench, but --fly nee
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
 quad's telemetry for a second, cuts the motors. ANGLE is always on and turtle always off.
 Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher. It shows no picture, and losing the
-video never cuts the motors: you are the one watching the quad.
+video never cuts the motors: you are the one watching the quad. The video has to be steady before the radio starts, so
+with --video power the quad first, and replug the Nomad when asked.
 """
 import argparse
 import os
@@ -42,6 +43,24 @@ def main():
             sys.exit("the video bridge isn't built. Run: cd video-bridge && cargo build --release")
         if args.video != "test-card" and "dongle" not in devices.connected():
             sys.exit("no video dongle found")
+    path = args.log_dir / time.strftime("relay_%Y%m%d_%H%M%S.jsonl")
+    if not args.video:
+        return relay(args, path)
+    reports = []
+    video = VideoLog(path.with_suffix(".mkv"), "--test-card" if args.video == "test-card" else args.video,
+                     on_report=lambda report: reports[-1](report) if reports else None)
+    try:
+        print("Power the quad now, with the arm switch off. Waiting for steady video...", flush=True)
+        if not video.wait_steady():
+            sys.exit(f"no steady video ({video.state()}). Details: {path.with_suffix('.log')}")
+        print("The video is steady. Unplug the Nomad, plug it back in, and continue within a minute.")
+        relay(args, path, video, reports)
+    finally:
+        video.close()
+        print(f"video: {video.path} ({video.state()})")
+
+
+def relay(args, path: Path, video: VideoLog | None = None, reports: list | None = None):
     word = "FLY" if args.fly else "PROPS OFF"
     print("The Pocket's model must have internal and external RF off." +
           (" Clear the room, and check that all four motors spin before adding throttle." if args.fly else ""))
@@ -52,7 +71,9 @@ def main():
     except OSError:
         sys.exit("no Pocket in joystick mode found" + (" over USB; flying over Bluetooth isn't allowed" if args.fly else ""))
     limits = FLY if args.fly else BENCH
-    recorder = Recorder(args.log_dir / time.strftime("relay_%Y%m%d_%H%M%S.jsonl"))
+    recorder = Recorder(path)
+    if video:
+        reports.append(lambda report: recorder.add("video", **report))
     recorder.add("start", wall=time.time(), fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began = 0.0, time.monotonic()
 
@@ -78,11 +99,7 @@ def main():
 
     signal.signal(signal.SIGINT, signal.default_int_handler)  # a background shell passes on an ignored Ctrl-C
     saved, why, radio = termios.tcgetattr(sys.stdin), "stopped", None
-    video = None
     try:
-        if args.video:
-            video = VideoLog(recorder.path.with_suffix(".mkv"), "--test-card" if args.video == "test-card" else args.video,
-                             on_report=lambda report: recorder.add("video", **report))
         radio = RadioProcess(args.port, limits)
         print("arm with the Pocket | SPACE kill | r reset | q quit", flush=True)
         tty.setcbreak(sys.stdin)
@@ -92,14 +109,11 @@ def main():
     finally:
         if radio:
             radio.close()
-        if video:
-            video.close()
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, saved)
         pocket.close()
         recorder.add("stop", why=why)
         recorder.close()
-        print(f"\nended: {why}\nrecording: {recorder.path}" + (f" ({recorder.failed})" if recorder.failed else "") +
-              (f"\nvideo: {video.path} ({video.state()})" if video else ""))
+        print(f"\nended: {why}\nrecording: {recorder.path}" + (f" ({recorder.failed})" if recorder.failed else ""))
 
 
 if __name__ == "__main__":

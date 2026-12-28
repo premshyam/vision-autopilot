@@ -36,7 +36,8 @@ def replay(path: str, step: int = 1) -> Iterator[Frame]:
         cap.release()
 
 
-BRIDGE = Path(__file__).resolve().parents[1] / "video-bridge" / "target" / "release" / "video-bridge"
+BRIDGE = Path(os.environ.get("VIDEO_BRIDGE") or
+              Path(__file__).resolve().parents[1] / "video-bridge" / "target" / "release" / "video-bridge")
 FIRMWARE = Path.home() / "Applications/FPV_Snowcatcher.app/Contents/Resources/firmware/rtw8822b_fw.bin"
 HEADER = struct.Struct("<4sIdfII")
 
