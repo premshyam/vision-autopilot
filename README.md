@@ -48,8 +48,11 @@ power-on without a signal. Replug it and start within that minute.
   props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
   connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
   motor's eRPM leaves 12-19.
-- **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
-- **Recording video in the relay: only tried on the test pattern.** `--video` saves the quad's video next to the relay's
+- **Tilt data reaches the Mac about 105 ms after the picture it belongs to** (2026-12-28, one props-off run, quad tilted by hand;
+  95-115 ms across the well-measured parts, R2 0.84-0.92 at the best offset). Use it as `attitude_lag`. It is the difference between the two, not
+  the delay of the video itself. Repeat it with the Pocket on USB and in flight.
+- **Before shadow mode:** set `attitude_lag`, and check the yaw direction with a clean yaw-only turn.
+- **Recording video in the relay: worked on the bench, not flown.** `--video` saves the quad's video next to the relay's
   recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
   or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
   stops at 1.5 GB, or when less than 2 GB of disk is free. Bench run first, props off: Nomad on one port, dongle on the other,
@@ -57,7 +60,8 @@ power-on without a signal. Replug it and start within that minute.
 - **`--video` failed with the real devices three times on 2026-12-28, cause unknown.** The dongle's stream stalled 8 times and
   gave up each time. FPV_Snowcatcher and `live_check.py` both kept streaming beside the plain relay when they were started first
   with the quad on, though `live_check.py` still had one 1.9 s gap. So `--video` now waits for 3 s of steady video before it asks
-  for the Nomad and starts the radio. Not yet tried with the real devices.
+  for the Nomad and starts the radio. **The first run in that order worked:** 98 s with the real devices, no stream stalls, 59.1
+  frames per second, but one gap of 0.83 s and four of 0.07-0.13 s. One run doesn't prove the cure.
 
 **State of the hardware**
 
