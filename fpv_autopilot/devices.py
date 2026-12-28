@@ -57,7 +57,9 @@ def connected(plist: bytes | None = None) -> frozenset[str]:
 
 
 def dongle_is_slow(plist: bytes | None = None) -> bool:
-    """Whether the video dongle has fallen back to USB 2, which is too slow for its stream."""
+    """Whether the video dongle is on USB 2, which is too slow for its stream.
+
+    Normal just after plugging in: the video bridge asks it to switch to USB 3. Only a fault once the bridge has run."""
     if plist is None:
         plist = subprocess.run(["ioreg", "-p", "IOUSB", "-a", "-l"], capture_output=True, timeout=5).stdout
     ids, todo = next(k.ids for k in KINDS if k.key == "dongle"), [plistlib.loads(plist)] if plist else []

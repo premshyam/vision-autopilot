@@ -57,13 +57,13 @@ def main():
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--test-card", action="store_true")
     args = ap.parse_args()
-    if not args.test_card and devices.dongle_is_slow():
-        sys.exit(f"the dongle is on USB 2, which is too slow: {REPLUG}")
     live = LiveVideo(*(["--test-card"] if args.test_card else [str(args.mhz), str(args.gain)]))
     out = Path(__file__).resolve().parents[1] / "out" / "live_check.png"
     try:
         frame = live.next(timeout=20)
         if not frame:
+            if not args.test_card and devices.dongle_is_slow():
+                sys.exit(f"the dongle did not switch to USB 3: {REPLUG}")
             sys.exit("no picture in 20 s: is the dongle plugged in, FPV_Snowcatcher closed and the quad powered?")
         seen = watch(live, frame, args.seconds)
         times, ages, flow, frame = seen.times, seen.ages, seen.flow, seen.last

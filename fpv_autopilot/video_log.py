@@ -1,0 +1,140 @@
+"""Records live video in a process of its own, on the same clock as the relay's recording (time.monotonic).
+
+    python -m fpv_autopilot.video_log PATH.mkv BRIDGE_ARGS...
+
+PATH.times has one line per picture in the video: when it was decoded. Pictures without a signal aren't recorded. Every
+half second a line of JSON on stdout says how it is going. It stops when stdin closes, so it can't outlive the relay.
+"""
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cv2
+
+from . import devices
+from .frames import LiveVideo
+
+MAX_BYTES = 1_500_000_000  # about 10 minutes
+MIN_FREE_BYTES = 2_000_000_000
+REPORT_S = 0.5
+STALE_S = 2.0
+STEADY_FPS = 55
+GAVE_UP = 3  # the bridge's exit code after too many stalls
+SWITCH_S = 10.0  # the bridge needs a few seconds to move the dongle from USB 2 to USB 3
+
+
+def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES) -> str:
+    """Record until stopped() or something ends it; returns why. Whole pictures only, so an interrupted file still opens."""
+    writer, last, count, before, reported = None, -1.0, 0, 0, time.monotonic()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.with_suffix(".times").open("w", buffering=1) as times:
+            while not stopped():
+                frame = live.next(last, timeout=0.1)
+                if frame:
+                    last = frame.t
+                    if frame.good:
+                        if not writer:
+                            h, w = frame.image.shape[:2]
+                            writer = cv2.VideoWriter(str(path), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"MJPG"), 60, (w, h))
+                            if not writer.isOpened():
+                                return "could not create the video file"
+                        writer.write(frame.image)
+                        times.write(f"{frame.t:.6f}\n")
+                        count += 1
+                elif live.process.poll() is not None:
+                    return "the dongle's stream kept stalling" if live.process.returncode == GAVE_UP else "the video bridge stopped"
+                if (now := time.monotonic()) - reported >= REPORT_S:
+                    report({"fps": round((count - before) / (now - reported)), "frames": count, "skipped": live.skipped})
+                    before, reported = count, now
+                    if path.exists() and path.stat().st_size > max_bytes:
+                        return "reached its size limit"
+                    if shutil.disk_usage(path.parent).free < min_free:
+                        return "the disk is almost full"
+        return "finished"
+    except OSError as e:
+        return str(e)
+    finally:
+        if writer:
+            writer.release()
+
+
+class VideoLog:
+    """The relay's side: starts the process and keeps its latest report. Nothing here waits for it until close."""
+
+    def __init__(self, path: Path, *args: str, on_report=lambda report: None):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path, self._on_report = path, on_report
+        self._report: dict = {}
+        self._heard = time.monotonic()
+        with path.with_suffix(".log").open("w") as log:
+            # its own session, so Ctrl-C in the terminal reaches only the relay, which then closes this properly
+            self.process = subprocess.Popen(
+                [sys.executable, "-m", "fpv_autopilot.video_log", str(path), *args], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=log, text=True, cwd=Path(__file__).resolve().parents[1], start_new_session=True)
+        self._thread = threading.Thread(target=self._read, daemon=True)
+        self._thread.start()
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            self._report, self._heard = json.loads(line), time.monotonic()
+            self._on_report(self._report)
+
+    def state(self) -> str:
+        if why := self._report.get("ended"):
+            return "video saved" if why == "finished" else f"VIDEO STOPPED: {why}"
+        if self.process.poll() is not None or time.monotonic() - self._heard > STALE_S and self._report:
+            return f"VIDEO STOPPED: see {self.path.with_suffix('.log').name}"
+        if self._report.get("usb2"):
+            return "NO VIDEO: the dongle did not switch to USB 3. Unplug it for 10 seconds, then restart"
+        return f"video {fps} fps" if (fps := self._report.get("fps")) else "NO VIDEO"
+
+    def wait_steady(self, seconds: float = 3.0, timeout: float = 60.0) -> bool:
+        """Wait for a picture that keeps up a full frame rate for a while. False if that doesn't happen."""
+        end, since = time.monotonic() + timeout, None
+        while (now := time.monotonic()) < end and self.process.poll() is None:
+            since = (since or now) if self._report.get("fps", 0) >= STEADY_FPS and now - self._heard < STALE_S else None
+            if since and now - since >= seconds:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def close(self) -> None:
+        self.process.stdin.close()
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        self._thread.join(2)
+
+
+def main() -> None:
+    path, closed, began = Path(sys.argv[1]), threading.Event(), time.monotonic()
+
+    def wait_for_parent():
+        sys.stdin.read()
+        closed.set()
+
+    def report(data: dict) -> None:
+        if data.get("fps") == 0 and time.monotonic() - began > SWITCH_S and devices.dongle_is_slow():
+            data["usb2"] = True
+        try:
+            print(json.dumps(data), flush=True)
+        except BrokenPipeError:
+            closed.set()
+
+    threading.Thread(target=wait_for_parent, daemon=True).start()
+    live = LiveVideo(*sys.argv[2:])
+    try:
+        report({"ended": record(path, live, closed.is_set, report)})
+    finally:
+        live.close()
+
+
+if __name__ == "__main__":
+    main()

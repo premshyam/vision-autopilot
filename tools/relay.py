@@ -2,11 +2,14 @@
 
     uv run tools/relay.py PORT          # bench: PROPS OFF, throttle locked at minimum
     uv run tools/relay.py PORT --fly    # full sticks and throttle, as if flying with the Pocket directly
+    uv run tools/relay.py PORT --video  # also record the quad's video, with or without --fly
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
 quad's telemetry for a second, cuts the motors. ANGLE is always on and turtle always off.
-There is no video here: use FPV_Snowcatcher to see and record it. Recordings go to out/flights/.
+Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher. It shows no picture, and losing the
+video never cuts the motors: you are the one watching the quad. The video has to be steady before the radio starts, so
+with --video power the quad first, and replug the Nomad when asked.
 """
 import argparse
 import os
@@ -20,18 +23,44 @@ from dataclasses import asdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fpv_autopilot import crsf  # noqa: E402
+from fpv_autopilot import crsf, devices  # noqa: E402
+from fpv_autopilot.frames import BRIDGE  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
 from fpv_autopilot.relay import ARM_CHANNEL, BENCH, FLY, Recorder, fly  # noqa: E402
+from fpv_autopilot.video_log import VideoLog  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
     ap.add_argument("--fly", action="store_true")
+    ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "flights")
     args = ap.parse_args()
+    if args.video:
+        if not BRIDGE.exists():
+            sys.exit("the video bridge isn't built. Run: cd video-bridge && cargo build --release")
+        if args.video != "test-card" and "dongle" not in devices.connected():
+            sys.exit("no video dongle found")
+    path = args.log_dir / time.strftime("relay_%Y%m%d_%H%M%S.jsonl")
+    if not args.video:
+        return relay(args, path)
+    reports = []
+    video = VideoLog(path.with_suffix(".mkv"), "--test-card" if args.video == "test-card" else args.video,
+                     on_report=lambda report: reports[-1](report) if reports else None)
+    try:
+        print("Power the quad now, with the arm switch off. Waiting for steady video...", flush=True)
+        if not video.wait_steady():
+            sys.exit(f"no steady video ({video.state()}). Details: {path.with_suffix('.log')}")
+        print("The video is steady. Unplug the Nomad, plug it back in, and continue within a minute.")
+        relay(args, path, video, reports)
+    finally:
+        video.close()
+        print(f"video: {video.path} ({video.state()})")
+
+
+def relay(args, path: Path, video: VideoLog | None = None, reports: list | None = None):
     word = "FLY" if args.fly else "PROPS OFF"
     print("The Pocket's model must have internal and external RF off." +
           (" Clear the room, and check that all four motors spin before adding throttle." if args.fly else ""))
@@ -42,7 +71,9 @@ def main():
     except OSError:
         sys.exit("no Pocket in joystick mode found" + (" over USB; flying over Bluetooth isn't allowed" if args.fly else ""))
     limits = FLY if args.fly else BENCH
-    recorder = Recorder(args.log_dir / time.strftime("relay_%Y%m%d_%H%M%S.jsonl"))
+    recorder = Recorder(path)
+    if video:
+        reports.append(lambda report: recorder.add("video", **report))
     recorder.add("start", wall=time.time(), fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began = 0.0, time.monotonic()
 
@@ -61,6 +92,7 @@ def main():
         pilot = " ".join(f"{c:.0f}" for c in sticks.channels[:4]) + \
             f" arm {'ON' if sticks.switch(ARM_CHANNEL) else 'off'}" if sticks else "no sticks yet"
         print(f"\r\033[K{'ARMED' if status.armed else 'disarmed'} | fault {status.fault} | refused {status.refused} | "
+              f"{video.state() + ' | ' if video else ''}"
               f"sticks {pilot} | quad heard {heard} | battery {(tel.get(crsf.BATTERY) or {}).get('volts')} | "
               f"mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode')}{silent}{' | ' + recorder.failed if recorder.failed else ''}",
               end="", flush=True)

@@ -42,12 +42,26 @@ power-on without a signal. Replug it and start within that minute.
 - **Live video passed its freeze test on 2026-12-28:** 5 min from the disarmed quad, 59.9 frames per second, longest gap
   17 ms, flow on every frame. Earlier the dongle's stream stalled 15 times in about a minute, for 0.4 s or more each, which
   would cut the motors. **Unplugging the dongle for 10 seconds cured nearly all of it** (one stall in the next 12 min). Run
-  `./autopilot video` before every session; it also catches a dongle that has dropped to USB 2. Delay not measured yet.
+  `./autopilot video` before every session. The dongle starts on USB 2 and the video bridge asks it to switch to USB 3, so
+  USB 2 before a run is normal; unplug it for 10 seconds only if it stays there. Delay not measured yet.
 - **Motor 1 fails to start, even at 7% idle. This blocks flying.** On 2026-12-27 it never spun in the first two of 11
   props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
   connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
   motor's eRPM leaves 12-19.
-- **Before shadow mode:** measure the delay between video and telemetry attitude, and check the yaw direction live.
+- **Tilt data reaches the Mac about 105 ms after the picture it belongs to** (2026-12-28, one props-off run, quad tilted by hand;
+  95-115 ms across the well-measured parts, R2 0.84-0.92 at the best offset). Use it as `attitude_lag`. It is the difference between the two, not
+  the delay of the video itself. Repeat it with the Pocket on USB and in flight.
+- **Before shadow mode:** set `attitude_lag`, and check the yaw direction with a clean yaw-only turn.
+- **Recording video in the relay: worked on the bench, not flown.** `--video` saves the quad's video next to the relay's
+  recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
+  or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
+  stops at 1.5 GB, or when less than 2 GB of disk is free. Bench run first, props off: Nomad on one port, dongle on the other,
+  Pocket over Bluetooth. Flying with it needs a hub for the Nomad and the Pocket.
+- **`--video` failed with the real devices three times on 2026-12-28, cause unknown.** The dongle's stream stalled 8 times and
+  gave up each time. FPV_Snowcatcher and `live_check.py` both kept streaming beside the plain relay when they were started first
+  with the quad on, though `live_check.py` still had one 1.9 s gap. So `--video` now waits for 3 s of steady video before it asks
+  for the Nomad and starts the radio. **The first run in that order worked:** 98 s with the real devices, no stream stalls, 59.1
+  frames per second, but one gap of 0.83 s and four of 0.07-0.13 s. One run doesn't prove the cure.
 
 **State of the hardware**
 
@@ -224,6 +238,7 @@ tools use the radio. It never transmits itself: every tool runs as its own proce
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
+uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
 ```
