@@ -1,4 +1,5 @@
 import os
+import plistlib
 import signal
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fpv_autopilot import frames
+from fpv_autopilot import devices, frames
 from fpv_autopilot.flow import SIZE, FlowTracker
 
 built = pytest.mark.skipif(not frames.BRIDGE.exists(), reason="video-bridge is not built")
@@ -88,6 +89,38 @@ def test_bridge_quits_when_its_parent_dies():
     time.sleep(1)
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+
+def test_the_check_notices_a_stall_that_recovers(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "tools"))
+    from live_check import watch
+
+    class Stalling:
+        """60 frames a second, silent from 0.5 to 0.9 s."""
+        process = type("P", (), {"poll": lambda self: None})()
+
+        def __init__(self):
+            self.start, self.good_at = time.monotonic(), None
+
+        def next(self, after, timeout):
+            end = time.monotonic() + timeout
+            while (now := time.monotonic()) < end:
+                if now - after >= 1 / 60 and not 0.5 < now - self.start < 0.9:
+                    self.good_at = now
+                    return frames.Frame(now, np.zeros((48, 64, 3), np.uint8))
+                time.sleep(0.001)
+
+    live = Stalling()
+    seen = watch(live, live.next(-1.0, 1), 1.5)
+    assert seen.losses == 1 and 0.38 < np.diff(seen.times).max() < 0.5
+
+
+@pytest.mark.parametrize("speed,slow", [(2, True), (3, False), (4, False)])
+def test_a_dongle_on_usb_2_is_noticed(speed, slow):
+    ids = dict(zip(("idVendor", "idProduct"), next(k.ids for k in devices.KINDS if k.key == "dongle")))
+    tree = plistlib.dumps({"IORegistryEntryChildren": [ids | {"Device Speed": speed}]})
+    assert devices.dongle_is_slow(tree) is slow
+    assert devices.dongle_is_slow(plistlib.dumps({})) is False
 
 
 def test_frozen_picture_is_not_good(fake):
