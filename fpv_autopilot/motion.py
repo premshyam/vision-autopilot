@@ -18,6 +18,10 @@ ROTATION_GAIN = np.array([[-19.83, 6.44, -102.95],
                           [-4.06, -95.98, 5.65],
                           [-0.88, 0.03, 0.39]])
 
+# Tilt data reaches the Mac this much later than the picture it belongs to. Measured on 2026-12-28 by tilting the quad by hand;
+# tools/shadow.py measures it again on every recording.
+ATTITUDE_LAG = 0.105
+
 
 @dataclass(frozen=True)
 class Drift:
