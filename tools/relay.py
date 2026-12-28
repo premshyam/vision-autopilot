@@ -40,11 +40,8 @@ def main():
     if args.video:
         if not BRIDGE.exists():
             sys.exit("the video bridge isn't built. Run: cd video-bridge && cargo build --release")
-        if args.video != "test-card":
-            if "dongle" not in devices.connected():
-                sys.exit("no video dongle found")
-            if devices.dongle_is_slow():
-                sys.exit("the dongle is on USB 2, which is too slow: unplug it, wait 10 seconds and plug it back in")
+        if args.video != "test-card" and "dongle" not in devices.connected():
+            sys.exit("no video dongle found")
     word = "FLY" if args.fly else "PROPS OFF"
     print("The Pocket's model must have internal and external RF off." +
           (" Clear the room, and check that all four motors spin before adding throttle." if args.fly else ""))

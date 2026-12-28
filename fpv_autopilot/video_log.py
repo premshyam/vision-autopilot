@@ -15,12 +15,14 @@ from pathlib import Path
 
 import cv2
 
+from . import devices
 from .frames import LiveVideo
 
 MAX_BYTES = 1_500_000_000  # about 10 minutes
 MIN_FREE_BYTES = 2_000_000_000
 REPORT_S = 0.5
 STALE_S = 2.0
+SWITCH_S = 10.0  # the bridge needs a few seconds to move the dongle from USB 2 to USB 3
 
 
 def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES) -> str:
@@ -85,6 +87,8 @@ class VideoLog:
             return "video saved" if why == "finished" else f"VIDEO STOPPED: {why}"
         if self.process.poll() is not None or time.monotonic() - self._heard > STALE_S and self._report:
             return f"VIDEO STOPPED: see {self.path.with_suffix('.log').name}"
+        if self._report.get("usb2"):
+            return "NO VIDEO: the dongle did not switch to USB 3. Unplug it for 10 seconds, then restart"
         return f"video {fps} fps" if (fps := self._report.get("fps")) else "NO VIDEO"
 
     def close(self) -> None:
@@ -98,13 +102,15 @@ class VideoLog:
 
 
 def main() -> None:
-    path, closed = Path(sys.argv[1]), threading.Event()
+    path, closed, began = Path(sys.argv[1]), threading.Event(), time.monotonic()
 
     def wait_for_parent():
         sys.stdin.read()
         closed.set()
 
     def report(data: dict) -> None:
+        if data.get("fps") == 0 and time.monotonic() - began > SWITCH_S and devices.dongle_is_slow():
+            data["usb2"] = True
         try:
             print(json.dumps(data), flush=True)
         except BrokenPipeError:

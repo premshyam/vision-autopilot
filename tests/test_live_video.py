@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fpv_autopilot import devices, frames
+from fpv_autopilot import catalog, devices, frames
 from fpv_autopilot.flow import SIZE, FlowTracker
 
 built = pytest.mark.skipif(not frames.BRIDGE.exists(), reason="video-bridge is not built")
@@ -139,3 +139,10 @@ def test_ended_or_garbled_stream_stops_cleanly(fake):
     t = live.next().t
     start = time.monotonic()
     assert live.next(t, timeout=5) is None and time.monotonic() - start < 1
+
+
+def test_a_dongle_still_on_usb_2_does_not_stop_the_video_check(monkeypatch):
+    """It starts there, and only the video bridge can move it to USB 3."""
+    monkeypatch.setattr(devices, "dongle_is_slow", lambda: True)
+    monkeypatch.setattr(catalog, "BRIDGE", Path(__file__))
+    assert catalog.problems(catalog.BY_KEY["video"], frozenset({"dongle"})) == []
