@@ -72,7 +72,7 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
     status = told = drifted = None
 
     def helped(now: float, sticks: Sticks) -> Command:
-        """The pilot's command, with left/right from the hover controller while it has it."""
+        """The pilot's command, with the hover controller's part in it while it has control."""
         nonlocal told, drifted
         while motions:
             assist.motion(*motions.popleft())
@@ -87,7 +87,7 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
             announce(assist.active)
         if assist.drift and assist.drift is not drifted:
             drifted = assist.drift
-            recorder.add("drift", drift=asdict(drifted), roll=round(assist.roll, 1), pilot=sticks.channels[0] - MID)
+            recorder.add("drift", drift=asdict(drifted), roll=round(assist.roll, 1), pitch=round(assist.pitch, 1), pilot=sticks.channels[0] - MID)
         return sent
 
     def listen():

@@ -1,4 +1,5 @@
 import json
+import math
 import sys
 import time
 from dataclasses import replace
@@ -20,8 +21,8 @@ HOVER = Command(0.0, roll=8, pitch=-20, throttle=1250, yaw=5)
 class Flight:
     """Feeds an Assist at 60 pictures and 4 tilt samples a second, the quad level and drifting sideways."""
 
-    def __init__(self, act=True, drift=-20.0):
-        self.assist, self.t, self.n, self.drift = Assist(act), 100.0, 0, drift
+    def __init__(self, act=True, drift=-20.0, closing=0.0, **kwargs):
+        self.assist, self.t, self.n, self.drift, self.closing = Assist(act, **kwargs), 100.0, 0, drift, closing
         self.pilot, self.switch, self.armed, self.video, self.tracked, self.tilt = HOVER, False, True, True, True, True
 
     def go(self, seconds, **change):
@@ -31,7 +32,7 @@ class Flight:
             self.t += 1 / 60
             self.n += 1
             if self.video:
-                self.assist.motion(self.t, Motion(self.drift / 60, 0, 0, 1, 99, 99) if self.tracked else None)
+                self.assist.motion(self.t, Motion(self.drift / 60, 0, 0, math.exp(self.closing / 60), 99, 99) if self.tracked else None)
             if self.tilt and self.n % 15 == 0:
                 self.assist.attitude(self.t, {"roll": 0.0, "pitch": 0.0, "yaw": 0.0})
             self.sent = self.assist.step(self.t, replace(self.pilot, t=self.t), self.switch, self.armed)
@@ -87,6 +88,51 @@ def test_what_happened_before_the_switch_does_not_make_it_lean():
     f.go(3, drift=0)
     f.go(0.5, switch=True)
     assert f.assist.active and abs(f.sent.roll) < 1
+
+
+def full(**kwargs):
+    return Flight(forward=True, **kwargs)
+
+
+def test_full_also_takes_pitch_and_leans_away_from_the_wall_it_nears():
+    f = full(drift=0, closing=0.05).holding()
+    assert f.sent.pitch < HOVER.pitch - 5 and (f.sent.throttle, f.sent.yaw) == (1250, 5)
+    f = full(drift=0, closing=-0.05).holding()
+    assert f.sent.pitch > HOVER.pitch + 5
+
+
+def test_full_starts_from_the_lean_the_pilot_needed():
+    leaning = replace(HOVER, roll=-20, pitch=-55)
+    f = full(drift=0)
+    f.go(3, pilot=leaning)
+    f.go(0.02, switch=True)
+    assert f.assist.active and (f.sent.roll, f.sent.pitch) == pytest.approx((-20, -55), abs=1)
+    f.go(1, pilot=replace(HOVER, roll=0, pitch=0))  # letting go of the sticks is not taking over
+    assert f.assist.active and f.sent.pitch == pytest.approx(-55, abs=5)
+
+
+@pytest.mark.parametrize("pitch", [90, -130])
+def test_full_gives_back_when_the_pitch_stick_moves(pitch):
+    f = full(drift=0).holding()
+    f.go(0.02, pilot=replace(HOVER, pitch=pitch))
+    assert not f.assist.active and f.assist.why == "you moved the pitch stick" and f.sent.pitch == pitch
+
+
+def test_full_gives_back_when_it_strays_and_will_not_start_while_closing_in():
+    f = full(drift=0, closing=0.15).holding()
+    f.go(3)
+    assert not f.assist.active and f.assist.why == "it strayed too far"
+    f = full(drift=0, closing=0.3)
+    f.go(3)
+    f.go(0.1, switch=True)
+    assert not f.assist.active and f.assist.why == "moving too fast"
+
+
+def test_the_time_limit_can_be_longer():
+    f = full(drift=0, terms=Terms(hold_s=30)).holding()
+    assert f.go(28).active
+    f.go(2)
+    assert f.assist.why == "time is up"
 
 
 @pytest.mark.parametrize("change,why", [
@@ -208,3 +254,17 @@ def test_the_whole_program_only_watches(relay, bridge):  # noqa: F811
 def test_terms_are_stricter_than_the_safety_gate():
     from fpv_autopilot.safety import Limits
     assert Terms().video_s < Limits().video_s and Terms().tracking_s < Limits().tracking_s and FOCAL_PX == 100
+
+
+def test_the_whole_program_holds_both_ways_for_longer(relay, bridge):  # noqa: F811
+    r = fly(relay, "--assist", "full", "--hold", "20")
+    r.until(lambda ch: ch[0] < 1450)
+    ch = r.nomad.frames[-1][1]
+    assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1520], abs=1)
+    r.put("1500 1600 1250 1520 1 2012")
+    r.until(lambda ch: ch[:2] == pytest.approx([1500, 1600], abs=1), timeout=0.5)
+
+
+def test_a_hold_longer_than_a_minute_is_refused(relay):  # noqa: F811
+    r = relay("--fly", "--assist", "full", "--hold", "90")
+    assert "between 1 and 60" in r.process.communicate(timeout=10)[0] and not r.nomad.frames
