@@ -52,12 +52,14 @@ power-on without a signal. Replug it and start within that minute.
   full throttle and hit something. The relay had sent the throttle correctly. It is a Betaflight bug, present since 2025.12 and
   [fixed in 2026.12.2](https://github.com/betaflight/betaflight/pull/16157): the gaps of 1:4 can stop RC smoothing from starting,
   which leaves throttle at zero. Eight blackbox headers since 2026-12-26 show it
-  (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). Being changed to 1:8 with smoothing on, **not yet tested**. Until about 10 props-off
-  arms all show other numbers there, nobody flies. If the quad doesn't answer a little throttle, lower the stick and disarm.
+  (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). **Changed to 1:8 the same
+  day, with smoothing on:** 9 props-off arms after 9 separate power-ups, most within 3 s of the quad being ready, all with cutoffs
+  `93,93` and normal throttle values. Not yet flown. Check the header after every flight until Betaflight is updated. If the quad doesn't answer a little throttle, lower the stick and disarm.
 - **Autopilot limits widened on 2026-12-29** for the dongle's 0.4 s stalls and for slower telemetry at 1:8: video 0.25 to 0.6 s,
   tracking 0.5 to 1 s, telemetry 1 to 1.5 s, stale tracking and the longest usable tilt interval 0.35 to 0.6 s. In the simulator
   the old limits cut the motors at every 0.4 s stall. The new ones hold within 0.29-0.71 m in light gusts, 1-2.5 m from the
-  wall, with telemetry every 0.1-0.2 s, and still cut at 0.8 s. **Not tested in flight.** For up to 0.6 s the quad flies on its last lean.
+  wall, with telemetry every 0.1-0.2 s, and still cut at 0.8 s. Tilt data at 1:8 was then measured at about every 0.25 s (longest
+  gap between any telemetry 0.30 s); at 0.3 s the simulator strays 0.52-0.87 m. **Not tested in flight.** For up to 0.6 s the quad flies on its last lean.
 - **Tilt data reaches the Mac about 105 ms after the picture it belongs to** (2026-12-28, one props-off run, quad tilted by hand;
   95-115 ms across the well-measured parts, R2 0.84-0.92 at the best offset). Use it as `attitude_lag`. It is the difference between the two, not
   the delay of the video itself. Repeat it with the Pocket on USB and in flight.
@@ -78,7 +80,7 @@ power-on without a signal. Replug it and start within that minute.
 
 **State of the hardware**
 
-- Nomad: pins RX 3 / TX 1, telemetry 1:4. **It won't work in the Pocket until the pins are set back to 4/4.**
+- Nomad: pins RX 3 / TX 1, telemetry 1:8. **It won't work in the Pocket until the pins are set back to 4/4.**
 - Meteor75: `feature TELEMETRY` on, `motor_idle = 700`, flash erased on 12-27. Backup `meteor75_20261226_194349.txt`.
 - Logs up to 2026-12-27 `btfl_011` are pulled and decoded. Numbering starts again at `btfl_001` in each day's folder.
 
