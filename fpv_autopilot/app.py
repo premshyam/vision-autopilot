@@ -17,6 +17,8 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Input, Static
 
 from . import bench_log, catalog, devices
+from .drawing import beside, stick_box
+from .pocket import Pocket
 
 VIEWS = {"tools": "Tools", "devices": "Devices", "flights": "Flights", "runs": "Bench runs"}
 COLUMNS = {
@@ -73,6 +75,73 @@ class Confirm(ModalScreen[bool]):
         yield Static(text, id="confirm")
 
 
+class LiveSticks(ModalScreen):
+    """The Pocket's sticks and switches as they move. It only reads the Pocket, and lets go of it when closed."""
+    BINDINGS = [Binding("escape,q", "dismiss", "Back", key_display="Esc")]
+    NAMES = ("roll", "pitch", "throttle", "yaw", "ch 5", "ANGLE (6)", "ch 7", "ch 8")
+    ARM = 10
+    POLL_S, RETRY_S = 0.05, 1.0
+
+    def __init__(self):
+        super().__init__()
+        self.pocket: Pocket | None = None
+        self.retry_at = 0.0
+        self.low, self.high = [9999.0] * 8, [0.0] * 8
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="sticks")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.poll()
+        self.set_interval(self.POLL_S, self.poll)
+
+    def on_unmount(self) -> None:
+        self.let_go()
+
+    def let_go(self) -> None:
+        if self.pocket:
+            self.pocket.close()
+            self.pocket = None
+
+    def poll(self) -> None:
+        now = time.monotonic()
+        if not self.pocket and now >= self.retry_at:
+            self.retry_at = now + self.RETRY_S
+            try:
+                self.pocket = Pocket()
+            except OSError:
+                pass
+        if self.pocket:
+            self.pocket.poll()
+            if not self.pocket.alive:
+                self.let_go()
+        self.query_one("#sticks", Static).update(self.picture())
+
+    def picture(self) -> Text:
+        text = Text("Pocket sticks", "bold").append("   only reads, sends nothing to the quad\n\n", "not bold dim")
+        if not self.pocket:
+            return text.append("No Pocket in joystick mode. Plug it in by USB and choose USB Joystick (HID) on its screen.", "not bold yellow")
+        if not (sticks := self.pocket.latest):
+            return text.append("Connected. Waiting for the first stick reading: move a stick."
+                               if not self.pocket.unreadable else
+                               "The readings can't be understood. Set the model's USB joystick mode to Classic.", "not bold yellow")
+        ch = sticks.channels
+        self.low, self.high = [min(p) for p in zip(self.low, ch)], [max(p) for p in zip(self.high, ch)]
+        out = Text().append_text(text)
+        for line in beside(stick_box("throttle / yaw", ch[3], ch[2]), stick_box("pitch / roll", ch[0], ch[1])):
+            out.append_text(line).append("\n")
+        for i, name in enumerate(self.NAMES):
+            out.append(f"{name:<10}", "dim").append(f"{ch[i]:>5.0f}", "bold cyan").append(f"  {self.low[i]:.0f}-{self.high[i]:.0f}".ljust(17), "dim")
+            out.append("\n" if i % 2 else "")
+        armed, angle = sticks.switch(self.ARM), ch[5] > 1700
+        others = [str(i + 9) for i, on in enumerate(sticks.switches) if on and i + 9 != self.ARM]
+        out.append("\n").append(" ARM ON " if armed else " arm off ", "bold white on red" if armed else "dim")
+        out.append("  ").append(" ANGLE ON " if angle else " angle off ", "bold black on green" if angle else "dim")
+        out.append(f"   other switches on: {', '.join(others) or 'none'}")
+        return out.append("   over Bluetooth: bench only" if self.pocket.wireless else "", "yellow")
+
+
 class Autopilot(App):
     TITLE = "autopilot"
     ENABLE_COMMAND_PALETTE = False
@@ -85,6 +154,7 @@ class Autopilot(App):
     #side:focus { border: round $accent; }
     #prompt { display: none; height: 3; }
     #prompt.open { display: block; }
+    #sticks { height: 1fr; padding: 0 1; background: $surface; }
     Help, Confirm { align: center middle; }
     #confirm { width: 80; max-width: 100%; height: auto; max-height: 100%; border: round $error; padding: 1 2; background: $surface; }
     #help { width: 80; max-width: 100%; height: auto; max-height: 100%; border: round $accent; padding: 1 2; background: $surface; }
@@ -315,6 +385,8 @@ class Autopilot(App):
         if isinstance(item, catalog.Tool):
             if problems := catalog.problems(item, self.plugged):
                 self.notify("\n".join(problems), title=f"{item.name} can't start yet", severity="warning")
+            elif item.key == "sticks":
+                self.push_screen(LiveSticks())
             elif item.radio == catalog.ARMS:
                 self.push_screen(Confirm(item, catalog.warnings(item, self.plugged)),
                                  lambda yes: self.launch(item.name, [*item.args(), "--confirmed"]) if yes else None)

@@ -59,7 +59,7 @@ TOOLS = (
           "Keep air moving over it so it doesn't overheat."),
          lambda: ["live_check.py"], needs=("dongle",), needs_bridge=True),
     Tool("sticks", "Check", "Pocket sticks",
-         "Shows the Pocket's sticks and switches for 30 seconds. Only reads.",
+         "Shows the Pocket's sticks and switches live, inside this app. Only reads.",
          ("Choose a Pocket model with internal and external RF off.", "Move every stick fully and flip every switch."),
          lambda: ["pocket_check.py"], needs=("pocket",)),
     Tool("nomad", "Check", "Nomad settings",

@@ -84,6 +84,7 @@ power-on without a signal. Replug it and start within that minute.
 - **The relay shows a dashboard** (`fpv_autopilot/dashboard.py`, since 2026-12-29): who has control, both sticks with what the autopilot sends
   drawn over them, the horizon from the quad's tilt, battery, link, video and drift. It draws in its own thread, so a frozen terminal can't
   hold up the sticks (tested on simulated devices). The tilt comes only four times a second. `--plain` brings back the status line.
+- **Pocket sticks opens inside the app** (since 2026-12-29): both sticks, ranges and switches, live. `tools/pocket_check.py` still prints them.
 - **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
   left/right to the hover controller, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without

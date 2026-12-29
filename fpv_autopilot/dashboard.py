@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.text import Text
 
 from . import crsf
+from .drawing import beside, framed, stick_box
 from .pocket import Sticks
 from .radio import Status
 
@@ -22,7 +23,6 @@ DRAW_S = 0.1
 OLD_S = 0.5       # the relay hasn't updated the view for this long
 SILENT_S = 1.0    # the quad's telemetry comes about four times a second
 LAND_VOLTS, LOW_VOLTS, EMPTY_VOLTS, FULL_VOLTS = 3.5, 3.6, 3.3, 4.35
-STICK_W, STICK_H = 21, 9
 SKY_W, SKY_H = 30, 9
 DEGREES_PER_DOT = 3
 WIDTH, HEIGHT = 78, 20
@@ -57,21 +57,6 @@ def clock(seconds: float) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
-def stick_box(title: str, x: float | None, y: float | None, auto: tuple[float, float] | None = None) -> list[Text]:
-    """A stick seen from above, from channel values. The pilot's is a round mark; what the autopilot sends, a diamond."""
-    cells = [[("·", "dim") if r == STICK_H // 2 or c == STICK_W // 2 else (" ", "") for c in range(STICK_W)] for r in range(STICK_H)]
-
-    def put(at_x, at_y, mark, style):
-        c, r = (round(max(0, min(1, (v - 988) / 1024)) * (n - 1)) for v, n in ((at_x, STICK_W), (at_y, STICK_H)))
-        cells[STICK_H - 1 - r][c] = (mark, style)
-
-    if x is not None and y is not None:
-        put(x, y, "●", "bold cyan")
-    if auto:
-        put(*auto, "◆", "bold green")
-    return framed(title, [Text.assemble(*row) for row in cells], STICK_W)
-
-
 def horizon(roll: float, pitch: float, fresh: bool) -> list[Text]:
     """What a level camera in the quad would see. Degrees; right and nose down are positive."""
     slope = math.tan(math.radians(max(-80, min(80, roll))))
@@ -93,16 +78,6 @@ def horizon(roll: float, pitch: float, fresh: bool) -> list[Text]:
                 row.append("▀", f"{top} on {bottom}")
         rows.append(row)
     return framed("tilt" if fresh else "tilt: OLD", rows, SKY_W)
-
-
-def framed(title: str, rows: list[Text], width: int) -> list[Text]:
-    return [Text(f"╭ {title} ".ljust(width + 1, "─") + "╮", "dim"),
-            *(Text.assemble(("│", "dim"), row, ("│", "dim")) for row in rows),
-            Text("╰" + "─" * width + "╯", "dim")]
-
-
-def beside(*blocks: list[Text]) -> list[Text]:
-    return [Text(" ").join(row) for row in zip(*blocks)]
 
 
 def bar(share: float, style: str, width: int = 16) -> Text:

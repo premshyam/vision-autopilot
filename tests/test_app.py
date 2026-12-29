@@ -18,6 +18,7 @@ import pytest
 from fpv_autopilot import app as app_module
 from fpv_autopilot import bench_log, catalog, devices
 from fpv_autopilot.app import VIEWS, Autopilot
+from fpv_autopilot.pocket import Sticks
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL = frozenset(k.key for k in devices.KINDS)
@@ -112,6 +113,70 @@ def test_what_spins_the_motors_warns_and_asks_first(drive, key, name):
     assert drive(*go, "enter", plugged=ALL)[2] == [[*catalog.BY_KEY[key].args(), "--confirmed"]]
 
 
+class FakePocket:
+    """alive goes False when lost is set; missing makes it impossible to open."""
+    missing, lost, opened, closed = False, False, 0, 0
+
+    def __init__(self):
+        if FakePocket.missing:
+            raise OSError
+        FakePocket.opened += 1
+        self.alive, self.wireless, self.unreadable = True, False, 0
+        self.latest = Sticks(0.0, (1900.0, 1300.0, 1100.0, 1500.0, 988.0, 2012.0, 988.0, 988.0), tuple(i in (1, 4) for i in range(24)))
+
+    def poll(self):
+        self.alive = not FakePocket.lost
+
+    def close(self):
+        FakePocket.closed += 1
+
+
+@pytest.fixture
+def pocket(monkeypatch):
+    monkeypatch.setattr(app_module, "Pocket", FakePocket)
+    for name, value in {"missing": False, "lost": False, "opened": 0, "closed": 0}.items():
+        monkeypatch.setattr(FakePocket, name, value)
+    return FakePocket
+
+
+@pytest.mark.parametrize("size", [(120, 34), (80, 24)])
+def test_sticks_are_shown_live_inside_the_app(drive, pocket, size):
+    go = ("colon", *"sticks", "enter", "enter")
+    _, text, launched = drive(*go, plugged=ALL, size=size)
+    assert not launched and text.count("●") == 2
+    for words in ("roll", "1900", "1100", "ARM ON", "ANGLE ON", "other switches on: 13", "Esc", "Back"):
+        assert words in text, words
+    _, text, _ = drive(*go, "escape", plugged=ALL, size=size)
+    assert "Hover simulator" in text and pocket.opened == pocket.closed == 2
+
+
+def test_other_keys_and_newly_plugged_devices_are_harmless_while_sticks_are_shown(drive, pocket):
+    app, text, _ = drive("colon", *"sticks", "enter", "enter", "slash", "2", "j", "colon", plugged=ALL)
+    assert "roll" in text and "Filter" not in text and app.view == "tools"
+
+    async def main():
+        app = Autopilot()
+        async with app.run_test(size=(80, 24)) as pilot:
+            app.push_screen(app_module.LiveSticks())
+            await pilot.pause(0.2)
+            app.found(frozenset({"dongle"}))
+            await pilot.pause(0.2)
+            assert "roll" in screen(app)
+            await pilot.press("escape")
+            await pilot.pause(0.2)
+            assert "● Dongle" in screen(app)
+    asyncio.run(main())
+
+
+def test_sticks_say_when_the_pocket_is_missing_or_lost(drive, pocket):
+    go = ("colon", *"sticks", "enter", "enter")
+    for name in ("missing", "lost"):
+        pocket.missing = pocket.lost = False
+        setattr(pocket, name, True)
+        assert "No Pocket in joystick mode" in drive(*go, plugged=ALL)[1]
+    assert pocket.opened == pocket.closed
+
+
 def test_what_can_arm_is_marked_and_nothing_changes_the_nomad():
     for tool in catalog.TOOLS:
         args = tool.args()
@@ -124,7 +189,7 @@ def test_what_can_arm_is_marked_and_nothing_changes_the_nomad():
 
 
 def test_the_app_itself_cannot_transmit():
-    for name in ("app.py", "catalog.py", "devices.py", "bench_log.py"):
+    for name in ("app.py", "drawing.py", "pocket.py", "catalog.py", "devices.py", "bench_log.py"):
         text = (ROOT / "fpv_autopilot" / name).read_text()
         assert not re.search(r"import.*\b(radio|crsf|safety)\b|open_serial|RadioProcess", text), name
 
