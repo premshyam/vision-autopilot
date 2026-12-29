@@ -24,12 +24,15 @@ REPORT_S = 0.5
 STALE_S = 2.0
 STEADY_FPS = 55
 GAVE_UP = 3  # the bridge's exit code after too many stalls
+MAX_RESTARTS = 20
 SWITCH_S = 10.0  # the bridge needs a few seconds to move the dongle from USB 2 to USB 3
 
 
-def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES) -> str:
-    """Record until stopped() or something ends it; returns why. Whole pictures only, so an interrupted file still opens."""
-    writer, last, count, before, reported = None, -1.0, 0, 0, time.monotonic()
+def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES) -> str:
+    """Record until stopped() or something ends it; returns why. Whole pictures only, so an interrupted file still opens.
+    connect() starts the video. It is started again when the dongle's stream has stalled too often."""
+    writer, last, count, before, reported, restarts = None, -1.0, 0, 0, time.monotonic(), 0
+    live = connect()
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.with_suffix(".times").open("w", buffering=1) as times:
@@ -47,9 +50,15 @@ def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_fr
                         times.write(f"{frame.t:.6f}\n")
                         count += 1
                 elif live.process.poll() is not None:
-                    return "the dongle's stream kept stalling" if live.process.returncode == GAVE_UP else "the video bridge stopped"
+                    if live.process.returncode != GAVE_UP:
+                        return "the video bridge stopped"
+                    if restarts == MAX_RESTARTS:
+                        return "the dongle's stream kept stalling"
+                    restarts += 1
+                    live.close()
+                    live = connect()
                 if (now := time.monotonic()) - reported >= REPORT_S:
-                    report({"fps": round((count - before) / (now - reported)), "frames": count, "skipped": live.skipped})
+                    report({"fps": round((count - before) / (now - reported)), "frames": count, "skipped": live.skipped, "restarts": restarts})
                     before, reported = count, now
                     if path.exists() and path.stat().st_size > max_bytes:
                         return "reached its size limit"
@@ -59,6 +68,7 @@ def record(path: Path, live, stopped, report, max_bytes: int = MAX_BYTES, min_fr
     except OSError as e:
         return str(e)
     finally:
+        live.close()
         if writer:
             writer.release()
 
@@ -129,11 +139,7 @@ def main() -> None:
             closed.set()
 
     threading.Thread(target=wait_for_parent, daemon=True).start()
-    live = LiveVideo(*sys.argv[2:])
-    try:
-        report({"ended": record(path, live, closed.is_set, report)})
-    finally:
-        live.close()
+    report({"ended": record(path, lambda: LiveVideo(*sys.argv[2:]), closed.is_set, report)})
 
 
 if __name__ == "__main__":
