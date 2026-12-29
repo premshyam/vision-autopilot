@@ -19,14 +19,14 @@ REST, ARMED, HOVER = "1500 1500 988 1500 0", "1500 1500 988 1500 1", "1550 1480 
 
 
 class Relay:
-    def __init__(self, tmp_path, *args, word):
+    def __init__(self, tmp_path, *args, word, stdout=subprocess.PIPE):
         self.nomad, self.control, self.logs = FakeNomad(), tmp_path / "control", tmp_path / "logs"
         self.put(REST)
         self.master, slave = pty.openpty()
         threading.Thread(target=drain, args=(self.master,), daemon=True).start()
         self.process = subprocess.Popen(
             [sys.executable, str(ROOT / "tests/relay_stub.py"), str(self.control), self.nomad.path, "--log-dir",
-             str(self.logs), *args], cwd=ROOT, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+             str(self.logs), *args], cwd=ROOT, stdin=slave, stdout=stdout, stderr=subprocess.STDOUT, text=True, env=os.environ | {"TERM": "xterm-256color"})
         self.slave = slave
         self.type(word.encode() + b"\n")
 
@@ -72,8 +72,8 @@ class Relay:
 def relay(tmp_path):
     made = []
 
-    def go(*args, word=""):
-        made.append(Relay(tmp_path, *args, word=word))
+    def go(*args, word="", **kwargs):
+        made.append(Relay(tmp_path, *args, word=word, **kwargs))
         return made[-1]
     yield go
     for r in made:

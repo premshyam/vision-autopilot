@@ -20,6 +20,8 @@ yaw, throttle unless it is all, and forward/back too with hold. Flip the switch 
 lost tracking or straying too far also give it back. There is no time limit.
 After a hand-back the switch has to go off and on again. The Mac says "auto" and "yours".
 The throttle has to be above 1150 for it to take over.
+
+In a terminal it shows a dashboard. --plain prints one status line instead.
 """
 import argparse
 import os
@@ -37,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fpv_autopilot import crsf, devices  # noqa: E402
 from fpv_autopilot.assist import Assist  # noqa: E402
+from fpv_autopilot.dashboard import DRAW_S, Auto, Dashboard, View  # noqa: E402
 from fpv_autopilot.frames import BRIDGE  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
@@ -52,6 +55,7 @@ def main():
     ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
     ap.add_argument("--assist", choices=("watch", "hold", "full", "all"))
     ap.add_argument("--confirmed", action="store_true", help="the terminal app has already shown the warning")
+    ap.add_argument("--plain", action="store_true", help="one status line instead of the dashboard")
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "flights")
     args = ap.parse_args()
     if args.assist and not args.video:
@@ -93,7 +97,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
         reports.append(lambda report: recorder.add("video", **report))
     assist = Assist(act=args.assist != "watch", forward=args.assist in ("full", "all"), height=args.assist == "all") if args.assist else None
     recorder.add("start", wall=time.time(), assist=args.assist, fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
-    shown, began = 0.0, time.monotonic()
+    shown, began, armed_at, dashboard = 0.0, time.monotonic(), None, None
 
     def key():
         return os.read(sys.stdin.fileno(), 1).decode(errors="replace") if select.select([sys.stdin], [], [], 0)[0] else ""
@@ -108,12 +112,22 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
         # said aloud, because the pilot is looking at the quad; in a thread, because starting a program takes a while
         threading.Thread(target=subprocess.run, args=(["say", "auto" if active else "yours"],), daemon=True).start()
 
+    def view(now, status, sticks):
+        auto = assist and Auto(assist.active, assist.act, assist.why, assist.roll, assist.pitch if assist.forward else None,
+                               assist.throttle, assist.strayed)
+        silent = "NOMAD SILENT: it may be in Wi-Fi mode. Replug it and restart within a minute"
+        return View(now, began, status, sticks, armed_at, auto, video.state() if video else None,
+                    (silent,) * (not status.telemetry and now - began > 5) + (recorder.failed,) * bool(recorder.failed))
+
     def show(status, sticks):
-        nonlocal shown
+        nonlocal shown, armed_at
         now = time.monotonic()
-        if now - shown < 0.25 or not status:
+        if now - shown < (DRAW_S if dashboard else 0.25) or not status:
             return
         shown, tel = now, status.telemetry
+        armed_at = (armed_at or now) if status.armed else None
+        if dashboard:
+            return dashboard.show(view(now, status, sticks))
         silent = " | NOMAD SILENT: it may be in Wi-Fi mode. Replug it and restart within a minute" if (
             not tel and now - began > 5) else ""
         heard = f"{now - status.quad_seen:.1f}s ago" if status.quad_seen else "never"
@@ -131,12 +145,16 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
         radio = RadioProcess(args.port, limits)
         print("arm with the Pocket | SPACE kill | r reset | q quit", flush=True)
         tty.setcbreak(sys.stdin)
+        if sys.stdout.isatty() and not args.plain and os.environ.get("TERM", "dumb") != "dumb":
+            dashboard = Dashboard()
         why = fly(pocket, radio, recorder, key, show, assist, video.motions if video else None, announce if args.assist else lambda active: None)
     except KeyboardInterrupt:
         why = "Ctrl-C"
     finally:
         if radio:
             radio.close()
+        if dashboard:
+            dashboard.close()
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, saved)
         pocket.close()
         recorder.add("stop", why=why)

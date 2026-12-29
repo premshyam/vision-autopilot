@@ -136,6 +136,15 @@ class Assist:
                                throttle=self.throttle if self.height else pilot.throttle)
         return pilot
 
+    @property
+    def strayed(self) -> tuple[tuple[str, float, float], ...]:
+        """How far it has moved on each axis it holds, as a share of the distance ahead, and how far it may."""
+        t = self.terms
+        axes = (("right", self._controller.right.offset, t.strayed, True),
+                ("forward", self._controller.forward.offset, t.strayed, self.forward),
+                ("up", self._height.offset, t.climbed, self.height))
+        return tuple(axis for *axis, held in axes if held)
+
     def _moved(self, stick: float, start: float) -> bool:
         return abs(stick - start) > self.terms.stick_us and abs(stick) > self.terms.stick_us
 

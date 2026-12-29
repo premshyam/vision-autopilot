@@ -160,6 +160,12 @@ def test_height_gives_back_when_it_climbs_too_far_and_will_not_start_while_climb
     assert f.assist.why == "moving too fast"
 
 
+def test_what_it_reports_as_up_is_a_climb():
+    axes = {name: (offset, limit) for name, offset, limit in everything(rising=5).holding().assist.strayed}
+    assert axes["up"][0] > 0 and axes["up"][1] == Terms().climbed and axes["right"][1] == Terms().strayed
+    assert [name for name, *_ in Flight().holding().assist.strayed] == ["right"]
+
+
 def test_height_can_never_command_more_than_its_share():
     h = HeightHold(1250)
     for i in range(400):
