@@ -65,26 +65,26 @@ def test_read_only_by_default(elrs, tmp_path):
 
 
 def test_sets_only_the_ratio_and_only_once(elrs):
-    r = run(elrs, "--set", "1:4")
+    r = run(elrs, "--set", "1:8")
     assert r.returncode == 0 and "only the telemetry ratio changed" in r.stdout, r
-    assert elrs.writes == [(2, 7)]
-    assert run(elrs, "--set", "1:4").returncode == 0 and len(elrs.writes) == 1
+    assert elrs.writes == [(2, 6)]
+    assert run(elrs, "--set", "1:8").returncode == 0 and len(elrs.writes) == 1
 
 
 @pytest.mark.parametrize("attr,value", [("name", b"Other TX"), ("version", 0x040200)])
 def test_refuses_an_unexpected_device(elrs, attr, value):
     setattr(elrs, attr, value)
-    assert run(elrs, "--set", "1:4").returncode and elrs.writes == []
+    assert run(elrs, "--set", "1:8").returncode and elrs.writes == []
 
 
 def test_refuses_if_the_setting_looks_different(elrs):
     elrs.settings[2][1] = RATIO.replace("1:128;", "")
-    assert run(elrs, "--set", "1:4").returncode and elrs.writes == []
+    assert run(elrs, "--set", "1:8").returncode and elrs.writes == []
 
 
 def test_reports_an_unexpected_side_effect(elrs):
     elrs.side_effect = True
-    r = run(elrs, "--set", "1:4")
+    r = run(elrs, "--set", "1:8")
     assert r.returncode and "not as expected" in r.stderr
 
 

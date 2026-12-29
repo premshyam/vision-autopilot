@@ -12,7 +12,7 @@ import numpy as np
 from .flow import Motion
 from .hover import HoverController, tilt_for_stick
 from .motion import ROTATION_GAIN, MotionEstimator
-from .safety import MID, PITCH, ROLL, Health, SafetyGate
+from .safety import MID, PITCH, ROLL, Health, Limits, SafetyGate
 
 G, STEP = 9.81, 1 / 240
 
@@ -31,13 +31,17 @@ class World:
     flow_noise: float = 0.05   # px per frame; gives the 1-3 px/s seen in recordings
     zoom_noise: float = 0.0005
     push: float = 0.0          # m/s sideways and forward at 12 s
+    telemetry_every: float = 0.1
+    stall: float = 0.0         # seconds without video, every stall_every seconds from 10 s on
+    stall_every: float = 8.0
 
 
-def run(world: World, controller: HoverController, seconds: float = 40.0, seed: int = 0):
+def run(world: World, controller: HoverController, seconds: float = 40.0, seed: int = 0,
+        limits: Limits = Limits()):
     """Times and true positions (right, forward) in metres, and the gate's fault if there was one."""
     rng = np.random.default_rng(seed)
     est = MotionEstimator(attitude_lag=world.telemetry_delay - world.video_delay + world.lag_error)
-    gate = SafetyGate()
+    gate = SafetyGate(limits)
     pos, vel, gust, tilt = np.zeros(2), np.zeros(2), np.zeros(2), np.zeros(2)
     bias = np.radians([world.level_error, world.level_error])
     sticks: deque = deque([(0.0, np.zeros(2))])
@@ -56,18 +60,21 @@ def run(world: World, controller: HoverController, seconds: float = 40.0, seed: 
         vel += (G * np.tan(tilt) - world.drag * vel + gust) * STEP
         pos += vel * STEP
         yaw = 0.05 * math.sin(0.4 * t)
-        if n % 4 == 0:
+        stalled = t >= 10 and (t - 10) % world.stall_every < world.stall
+        if n % 4 == 0 and not stalled:
             # integrated view: rotation, plus translation divided by distance as it happens
             distance = max(world.distance - pos[1], 0.2)
-            view = (np.array([tilt[0], tilt[1], yaw]), pos.copy(), distance)
+            view = (np.array([tilt[0], tilt[1], yaw]), pos.copy(), distance, t)
             if last_view:
                 d = ROTATION_GAIN @ (view[0] - last_view[0])
                 d[0] -= 100 * (view[1][0] - last_view[1][0]) / distance
                 d[:2] += world.flow_noise * rng.standard_normal(2)
                 scale = last_view[2] / distance * math.exp(world.zoom_noise * rng.standard_normal())
-                frames.append((t + world.video_delay, Motion(d[0], d[1], d[2], scale, 100, 100)))
+                # after a stall the first picture is too different from the last one to be tracked
+                fresh = view[3] - last_view[3] < 0.05
+                frames.append((t + world.video_delay, Motion(d[0], d[1], d[2], scale, 100, 100) if fresh else None))
             last_view = view
-        if n % 24 == 0:
+        if n % round(world.telemetry_every / STEP) == 0:
             seen = np.round(np.degrees([*(tilt - bias), yaw]), 1)
             samples.append((t + world.telemetry_delay, np.radians(seen)))
         while frames and frames[0][0] <= t:

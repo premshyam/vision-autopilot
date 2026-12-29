@@ -18,9 +18,9 @@ class Limits:
     yaw_us: float = 100
     throttle_us: float = 1400
     arm_throttle_us: float = 1010
-    video_s: float = 0.25
-    tracking_s: float = 0.5
-    telemetry_s: float = 1.0
+    video_s: float = 0.6
+    tracking_s: float = 1.0
+    telemetry_s: float = 1.5
     command_s: float = 0.1
     step_s: float = 0.1
 

@@ -167,8 +167,8 @@ def test_silent_quad_disarms(nomad, start):
     start()
     t = nomad.wait_hover()
     nomad.talking = False
-    time.sleep(2)
-    assert_cut(nomad, t, within=1.4)
+    time.sleep(2.5)
+    assert_cut(nomad, t, within=1.9)
 
 
 @pytest.mark.parametrize("first", [Request(), Request(kill=True), Request(reset=True)])

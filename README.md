@@ -48,14 +48,23 @@ power-on without a signal. Replug it and start within that minute.
   props-off arms, though the Mac and the quad both reported a normal arm. Inspect or replace it, then do 10 fresh starts:
   connect battery, wait for `ANGL*`, arm for 3 s, disarm, wait 2 s, unplug battery, wait 5 s. Check in the blackbox that every
   motor's eRPM leaves 12-19.
+- **DON'T FLY WITH THE NOMAD AT 1:4 TELEMETRY.** On 2026-12-29 the quad ignored throttle for 3.2 s after arming, then jumped to
+  full throttle and hit something. The relay had sent the throttle correctly. It is a Betaflight bug, present since 2025.12 and
+  [fixed in 2026.12.2](https://github.com/betaflight/betaflight/pull/16157): the gaps of 1:4 can stop RC smoothing from starting,
+  which leaves throttle at zero. Eight blackbox headers since 2026-12-26 show it
+  (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). Being changed to 1:8 with smoothing on, **not yet tested**. Until about 10 props-off
+  arms all show other numbers there, nobody flies. If the quad doesn't answer a little throttle, lower the stick and disarm.
+- **Autopilot limits widened on 2026-12-29** for the dongle's 0.4 s stalls and for slower telemetry at 1:8: video 0.25 to 0.6 s,
+  tracking 0.5 to 1 s, telemetry 1 to 1.5 s, stale tracking and the longest usable tilt interval 0.35 to 0.6 s. In the simulator
+  the old limits cut the motors at every 0.4 s stall. The new ones hold within 0.29-0.71 m in light gusts, 1-2.5 m from the
+  wall, with telemetry every 0.1-0.2 s, and still cut at 0.8 s. **Not tested in flight.** For up to 0.6 s the quad flies on its last lean.
 - **Tilt data reaches the Mac about 105 ms after the picture it belongs to** (2026-12-28, one props-off run, quad tilted by hand;
   95-115 ms across the well-measured parts, R2 0.84-0.92 at the best offset). Use it as `attitude_lag`. It is the difference between the two, not
   the delay of the video itself. Repeat it with the Pocket on USB and in flight.
-- **Shadow mode works on recordings, not live** (`tools/shadow.py`). It replays a relay recording through the real estimator and
+- **Shadow mode works on recordings, not live** (`tools/shadow.py`), and passed on two flights on 2026-12-29: corrections point the right way on both axes (sideways r = 0.46 and
+  0.76, forward 0.47 and 0.47, 287 and 224 s), and the yaw direction is right. It replays a relay recording through the real estimator and
   controller, in the order things arrived, and says whether the corrections point the right way. On the saved motion of three
-  old flights they do: lean against change of speed r = 0.23-0.50 sideways and 0.27-0.39 forward, over 246-332 s each. **It still needs
-  a flight recorded with `--video`**, because those three flights had no live timing. Check the yaw direction there too, with a
-  clean yaw-only turn.
+  old flights they do: lean against change of speed r = 0.23-0.50 sideways and 0.27-0.39 forward, over 246-332 s each.
 - **Recording video in the relay: worked on the bench, not flown.** `--video` saves the quad's video next to the relay's
   recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
   or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
@@ -177,7 +186,7 @@ image as well.
 - **Decided 2026-12-26: Mac -> Nomad -> drone, Pocket off.** No pilot override, so the kill key and the safety gate are
   the only ways to stop the quad.
 - **Safety gate built 2026-12-26 (`fpv_autopilot/safety.py`), offline only.** It cuts the motors and latches on lost
-  video (0.25 s), tracking (0.5 s), telemetry (1 s) or commands (0.1 s), a stalled loop, a bad number, or the kill key.
+  video (0.6 s), tracking (1 s), telemetry (1.5 s) or commands (0.1 s), a stalled loop, a bad number, or the kill key.
   Sticks are limited to +/-200 us tilt, +/-100 us yaw and 1400 us throttle. These numbers are first guesses, not flight
   tested. It can't help if the program dies: that relies on receiver failsafe, which phase 2 must prove.
 - **ANGLE leans forward when the gyro is calibrated cold:** about -120 us of pitch was needed to hover, 60% of the backward
