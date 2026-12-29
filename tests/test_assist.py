@@ -1,0 +1,201 @@
+import json
+import sys
+import time
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from test_radio import assert_cut
+from test_relay import relay  # noqa: F401
+
+from fpv_autopilot.assist import Assist, Terms
+from fpv_autopilot.flow import Motion
+from fpv_autopilot.hover import FOCAL_PX, Gains, HoverController, stick_for_tilt
+from fpv_autopilot.safety import ANGLE, ARM, THROTTLE, Command
+from fpv_autopilot.sim import World, run
+
+HOVER = Command(0.0, roll=8, pitch=-20, throttle=1250, yaw=5)
+
+
+class Flight:
+    """Feeds an Assist at 60 pictures and 4 tilt samples a second, the quad level and drifting sideways."""
+
+    def __init__(self, act=True, drift=-20.0):
+        self.assist, self.t, self.n, self.drift = Assist(act), 100.0, 0, drift
+        self.pilot, self.switch, self.armed, self.video, self.tracked, self.tilt = HOVER, False, True, True, True, True
+
+    def go(self, seconds, **change):
+        for name, value in change.items():
+            setattr(self, name, value)
+        for _ in range(round(seconds * 60)):
+            self.t += 1 / 60
+            self.n += 1
+            if self.video:
+                self.assist.motion(self.t, Motion(self.drift / 60, 0, 0, 1, 99, 99) if self.tracked else None)
+            if self.tilt and self.n % 15 == 0:
+                self.assist.attitude(self.t, {"roll": 0.0, "pitch": 0.0, "yaw": 0.0})
+            self.sent = self.assist.step(self.t, replace(self.pilot, t=self.t), self.switch, self.armed)
+        return self.assist
+
+    def holding(self, **kwargs):
+        self.go(3, **kwargs)
+        assert self.go(1, switch=True).active
+        return self
+
+
+def test_only_roll_is_taken_and_it_leans_against_the_drift():
+    f = Flight(drift=-20).holding()  # the picture slides left: the quad drifts right
+    assert -stick_for_tilt(6) <= f.sent.roll < -10
+    assert (f.sent.pitch, f.sent.throttle, f.sent.yaw, f.sent.t) == (-20, 1250, 5, f.t)
+    assert Flight(drift=20).holding().sent.roll > 10
+
+
+def test_watching_never_changes_the_sticks():
+    f = Flight(act=False).holding()
+    assert f.assist.active and f.assist.roll < -10 and f.sent == replace(HOVER, t=f.t)
+
+
+@pytest.mark.parametrize("change,seconds,why", [
+    ({"switch": False}, 0.02, "switch off"),
+    ({"pilot": replace(HOVER, roll=80)}, 0.02, "you moved the roll stick"),
+    ({"pilot": replace(HOVER, throttle=1000)}, 0.02, "throttle low"),
+    ({"armed": False}, 0.02, "not armed"),
+    ({"video": False}, 0.3, "video lost"),
+    ({"tracked": False}, 0.3, "video lost"),
+    ({"tilt": False}, 1.1, "tracking lost"),
+    ({}, 10, "time is up"),
+])
+def test_control_goes_back_to_the_pilot(change, seconds, why):
+    f = Flight(drift=0).holding()
+    f.go(seconds, **change)
+    assert not f.assist.active and f.assist.why == why and f.sent == replace(f.pilot, t=f.t)
+
+
+def test_after_a_hand_back_the_switch_must_go_off_and_on():
+    f = Flight(drift=0).holding()
+    f.go(0.3, video=False)
+    f.go(5, video=True)
+    assert not f.assist.active and f.assist.why == "video lost"
+    f.go(0.1, switch=False)
+    assert f.go(0.1, switch=True).active
+
+
+@pytest.mark.parametrize("change,why", [
+    ({"pilot": replace(HOVER, roll=70)}, "centre the roll stick"),
+    ({"drift": -60.0}, "moving too fast"),
+    ({"armed": False}, "not armed"),
+    ({"pilot": replace(HOVER, throttle=1100)}, "throttle low"),
+    ({"tilt": False}, "tracking lost"),
+])
+def test_it_does_not_start_unless_all_is_well(change, why):
+    f = Flight(drift=0)
+    f.go(3, **change)
+    f.go(0.1, switch=True)
+    assert not f.assist.active and f.assist.why == why
+
+
+def test_it_does_not_start_with_the_switch_already_on_or_new_video():
+    f = Flight()
+    f.go(5, switch=True)
+    assert not f.assist.active and f.assist.why == "switch was already on"
+    f = Flight()
+    f.go(1)
+    f.go(0.1, switch=True)
+    assert not f.assist.active and f.assist.why == "video not steady yet"
+
+
+@pytest.mark.parametrize("distance", [1.0, 1.5])
+def test_left_and_right_alone_hold_in_the_simulator_at_the_real_telemetry_rate(distance):
+    """Forward/back is left alone here, so the quad also drifts away from the wall, which a pilot would prevent."""
+    world = World(distance=distance, video_delay=0.05, telemetry_delay=0.155, telemetry_every=0.25, level_error=0.0)
+    strayed = {}
+    for gains in (Gains(), Gains(0, 0, 0)):
+        runs = [run(world, HoverController(gains), seconds=25, seed=seed) for seed in range(4)]
+        strayed[gains] = max(np.abs(path[(t > 5) & (t < 15), 0]).max() for t, path, _ in runs)
+    assert strayed[Gains()] < 0.9 and strayed[Gains(0, 0, 0)] > 2 * strayed[Gains()]
+
+
+BRIDGE = """#!{python}
+import struct, sys, threading, time, os
+import numpy as np
+threading.Thread(target=lambda: (sys.stdin.buffer.read(), os._exit(0)), daemon=True).start()
+scene = np.kron(np.random.default_rng(0).integers(0, 255, (20, 60, 4), np.uint8), np.ones((24, 24, 1), np.uint8))
+n, start = 0, time.monotonic()
+while True:
+    if not os.path.exists({stall!r}):
+        t = time.monotonic()
+        # one pixel a frame to the left: the camera drifts right
+        picture = np.ascontiguousarray(np.roll(scene, -n, 1)[:, :720])
+        picture[0, 0, 0] = n % 256  # never the same twice, or it would count as frozen
+        sys.stdout.buffer.write(struct.pack("<4sIdfII", b"FPV1", n, t, 1.0, 720, 480) + picture.tobytes())
+        sys.stdout.buffer.flush()
+    n += 1
+    time.sleep(max(0, start + n / 60 - time.monotonic()))
+"""
+
+
+@pytest.fixture
+def bridge(tmp_path, monkeypatch):
+    script = tmp_path / "bridge"
+    script.write_text(BRIDGE.format(python=sys.executable, stall=str(tmp_path / "stall")))
+    script.chmod(0o755)
+    monkeypatch.setenv("VIDEO_BRIDGE", str(script))
+    return tmp_path / "stall"
+
+
+def sticks(roll=1500, switch=988, arm=1):
+    return f"{roll} 1480 1250 1520 {arm} {switch}"
+
+
+def fly(relay, *args):  # noqa: F811
+    r = relay("--fly", "--video", "test-card", *args)
+    r.arm()
+    r.put(sticks())
+    r.until(lambda ch: ch[THROTTLE] > 1200)
+    time.sleep(3)
+    r.put(sticks(switch=2012))
+    return r
+
+
+def test_the_whole_program_holds_and_gives_back(relay, bridge):  # noqa: F811
+    r = fly(relay, "--assist", "hold")
+    r.until(lambda ch: ch[0] < 1450)
+    ch = r.nomad.frames[-1][1]
+    assert ch[1:4] == pytest.approx([1480, 1250, 1520], abs=1) and ch[ANGLE] > 1800 and ch[ARM] > 1800
+    assert ch[0] >= 1500 - stick_for_tilt(6) - 1
+    r.put(sticks(roll=1600, switch=2012))
+    r.until(lambda ch: ch[0] == pytest.approx(1600, abs=1), timeout=0.5)
+    r.put(sticks())
+    r.until(lambda ch: ch[0] == pytest.approx(1500, abs=1))
+    time.sleep(0.3)
+    r.put(sticks(switch=2012))
+    r.until(lambda ch: ch[0] < 1450)
+    bridge.touch()  # the video stops
+    r.until(lambda ch: ch[0] == pytest.approx(1500, abs=1), timeout=0.6)
+    assert r.nomad.armed()[-1]
+    bridge.unlink()
+    r.type(b" ")
+    t = time.monotonic()
+    time.sleep(0.5)
+    assert_cut(r.nomad, t)
+    r.type(b"q")
+    r.process.communicate(timeout=20)
+    log = [json.loads(line) for line in next(r.logs.glob("*.jsonl")).read_text().splitlines()]
+    why = [e["why"] for e in log if e["event"] == "assist"]
+    assert "you moved the roll stick" in why and "video lost" in why
+    assert min(e["roll"] for e in log if e["event"] == "drift") < -50
+
+
+def test_the_whole_program_only_watches(relay, bridge):  # noqa: F811
+    r = fly(relay, "--assist", "watch")
+    time.sleep(2)
+    assert {ch[0] for t, ch in r.nomad.frames[-80:]} == {1500}
+    r.type(b"q")
+    r.process.communicate(timeout=20)
+    log = [json.loads(line) for line in next(r.logs.glob("*.jsonl")).read_text().splitlines()]
+    assert min(e["roll"] for e in log if e["event"] == "drift") < -50 and log[0]["assist"] == "watch"
+
+
+def test_terms_are_stricter_than_the_safety_gate():
+    from fpv_autopilot.safety import Limits
+    assert Terms().video_s < Limits().video_s and Terms().tracking_s < Limits().tracking_s and FOCAL_PX == 100

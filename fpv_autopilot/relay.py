@@ -10,6 +10,8 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
+from . import crsf
+from .assist import ON_US, SWITCH
 from .pocket import Sticks
 from .safety import MID, MIN, Command, Health, Limits
 
@@ -61,11 +63,32 @@ class Recorder:
         self._thread.join(5)
 
 
-def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda status, sticks: None) -> str:
-    """Relay until q is pressed or something ends it; returns why. The caller closes radio, which disarms."""
+def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda status, sticks: None, assist=None, motions=None,
+        announce=lambda active: None) -> str:
+    """Relay until q is pressed or something ends it; returns why. The caller closes radio, which disarms.
+    assist may take over left/right, using the optical flow that arrives in motions."""
     pocket.on_switch = lambda s: recorder.add("switch", read=s.t, on=[i + 9 for i, on in enumerate(s.switches) if on])
     sent = seen = state = None
-    status = None
+    status = told = drifted = None
+
+    def helped(now: float, sticks: Sticks) -> Command:
+        """The pilot's command, with left/right from the hover controller while it has it."""
+        nonlocal told, drifted
+        while motions:
+            assist.motion(*motions.popleft())
+        if status:
+            assist.attitude(status.quad_seen, status.telemetry.get(crsf.ATTITUDE))
+        before = assist.active
+        sent = assist.step(now, command(sticks), sticks.channels[SWITCH] > ON_US, bool(status and status.armed))
+        if (assist.active, assist.why) != told:
+            told = (assist.active, assist.why)
+            recorder.add("assist", active=assist.active, why=assist.why, acts=assist.act)
+        if assist.active != before:
+            announce(assist.active)
+        if assist.drift and assist.drift is not drifted:
+            drifted = assist.drift
+            recorder.add("drift", drift=asdict(drifted), roll=round(assist.roll, 1), pilot=sticks.channels[0] - MID)
+        return sent
 
     def listen():
         nonlocal status, state, seen
@@ -105,7 +128,8 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
         now = time.monotonic()
         sticks = pocket.latest
         if sticks:
-            radio.send(sticks.switch(ARM_CHANNEL), command(sticks), Health(now, now))
+            wanted = helped(now, sticks) if assist else command(sticks)
+            radio.send(sticks.switch(ARM_CHANNEL), wanted, Health(now, now))
             if sent is None or sticks.t - sent >= 0.02:
                 sent = sticks.t
                 recorder.add("sticks", read=sticks.t, ch=sticks.channels,

@@ -55,6 +55,12 @@ power-on without a signal. Replug it and start within that minute.
   (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). **Changed to 1:8 the same
   day, with smoothing on:** 9 props-off arms after 9 separate power-ups, most within 3 s of the quad being ready, all with cutoffs
   `93,93` and normal throttle values. Not yet flown. Check the header after every flight until Betaflight is updated. If the quad doesn't answer a little throttle, lower the stick and disarm.
+- **First hover test is built, not tried on the quad** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
+  The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
+  left/right to the hover controller for up to 10 s, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
+  video or 0.7 s without tracking gives it back; the motors keep running. It won't start unless the video has been steady for
+  2 s and the quad is nearly still. `watch` does everything except send. Order: `watch` props off, `hold` props off (switch,
+  stick, video loss), `watch` in flight to measure `attitude_lag` at 1:8, then `hold` 1-1.5 m from a detailed wall.
 - **Autopilot limits widened on 2026-12-29** for the dongle's 0.4 s stalls and for slower telemetry at 1:8: video 0.25 to 0.6 s,
   tracking 0.5 to 1 s, telemetry 1 to 1.5 s, stale tracking and the longest usable tilt interval 0.35 to 0.6 s. In the simulator
   the old limits cut the motors at every 0.4 s stall. The new ones hold within 0.29-0.71 m in light gusts, 1-2.5 m from the
@@ -254,6 +260,7 @@ uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
 uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
+uv run tools/relay.py /dev/cu.usbserial-0001 --fly --assist watch   # the hover controller logs what it would do
 uv run tools/shadow.py                         # what the autopilot would have done in the newest recorded run
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV

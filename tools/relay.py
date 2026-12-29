@@ -3,6 +3,8 @@
     uv run tools/relay.py PORT          # bench: PROPS OFF, throttle locked at minimum
     uv run tools/relay.py PORT --fly    # full sticks and throttle, as if flying with the Pocket directly
     uv run tools/relay.py PORT --video  # also record the quad's video, with or without --fly
+    uv run tools/relay.py PORT --fly --assist watch   # the hover controller works on live video, but only logs
+    uv run tools/relay.py PORT --fly --assist hold    # the ANGLE switch lends it left/right for up to 10 s
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
@@ -10,13 +12,19 @@ quad's telemetry for 1.5 seconds, cuts the motors. ANGLE is always on and turtle
 Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher. It shows no picture, and losing the
 video never cuts the motors: you are the one watching the quad. The video has to be steady before the radio starts, so
 with --video power the quad first, and replug the Nomad when asked.
+
+With --assist (it includes --video) the Pocket's ANGLE switch asks the hover controller to hold left/right. You keep throttle,
+yaw and forward/back. Flip the switch or move the roll stick to take it back. Lost video, lost tracking or 10 s also give
+it back; then the switch has to go off and on again. The Mac says "auto" and "yours".
 """
 import argparse
 import os
 import select
 import signal
+import subprocess
 import sys
 import termios
+import threading
 import time
 import tty
 from dataclasses import asdict
@@ -24,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fpv_autopilot import crsf, devices  # noqa: E402
+from fpv_autopilot.assist import Assist  # noqa: E402
 from fpv_autopilot.frames import BRIDGE  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
@@ -36,8 +45,11 @@ def main():
     ap.add_argument("port")
     ap.add_argument("--fly", action="store_true")
     ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
+    ap.add_argument("--assist", choices=("watch", "hold"))
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "flights")
     args = ap.parse_args()
+    if args.assist and not args.video:
+        args.video = "5865"
     if args.video:
         if not BRIDGE.exists():
             sys.exit("the video bridge isn't built. Run: cd video-bridge && cargo build --release")
@@ -48,7 +60,7 @@ def main():
         return relay(args, path)
     reports = []
     video = VideoLog(path.with_suffix(".mkv"), "--test-card" if args.video == "test-card" else args.video,
-                     on_report=lambda report: reports[-1](report) if reports else None)
+                     on_report=lambda report: reports[-1](report) if reports else None, flow=bool(args.assist))
     try:
         print("Power the quad now, with the arm switch off. Waiting for steady video...", flush=True)
         if not video.wait_steady():
@@ -74,11 +86,22 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
     recorder = Recorder(path)
     if video:
         reports.append(lambda report: recorder.add("video", **report))
-    recorder.add("start", wall=time.time(), fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
+    assist = Assist(act=args.assist == "hold") if args.assist else None
+    recorder.add("start", wall=time.time(), assist=args.assist, fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began = 0.0, time.monotonic()
 
     def key():
         return os.read(sys.stdin.fileno(), 1).decode(errors="replace") if select.select([sys.stdin], [], [], 0)[0] else ""
+
+    def helper():
+        if not assist:
+            return ""
+        who = f"{'AUTO' if assist.act else 'auto would'} roll {assist.roll:+.0f}" if assist.active else f"left/right YOURS: {assist.why}"
+        return who + " | "
+
+    def announce(active):
+        # said aloud, because the pilot is looking at the quad; in a thread, because starting a program takes a while
+        threading.Thread(target=subprocess.run, args=(["say", "auto" if active else "yours"],), daemon=True).start()
 
     def show(status, sticks):
         nonlocal shown
@@ -92,7 +115,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
         pilot = " ".join(f"{c:.0f}" for c in sticks.channels[:4]) + \
             f" arm {'ON' if sticks.switch(ARM_CHANNEL) else 'off'}" if sticks else "no sticks yet"
         print(f"\r\033[K{'ARMED' if status.armed else 'disarmed'} | fault {status.fault} | refused {status.refused} | "
-              f"{video.state() + ' | ' if video else ''}"
+              f"{video.state() + ' | ' if video else ''}{helper()}"
               f"sticks {pilot} | quad heard {heard} | battery {(tel.get(crsf.BATTERY) or {}).get('volts')} | "
               f"mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode')}{silent}{' | ' + recorder.failed if recorder.failed else ''}",
               end="", flush=True)
@@ -103,7 +126,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
         radio = RadioProcess(args.port, limits)
         print("arm with the Pocket | SPACE kill | r reset | q quit", flush=True)
         tty.setcbreak(sys.stdin)
-        why = fly(pocket, radio, recorder, key, show)
+        why = fly(pocket, radio, recorder, key, show, assist, video.motions if video else None, announce if args.assist else lambda active: None)
     except KeyboardInterrupt:
         why = "Ctrl-C"
     finally:
