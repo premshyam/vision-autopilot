@@ -60,7 +60,11 @@ power-on without a signal. Replug it and start within that minute.
   (about 0.1 m at 1-1.5 m), with the pilot's roll stick still and corrections of at most 44 us. That estimate comes from the
   same camera the controller uses, so it is not an independent measurement. No video stall happened during a hold. **Not tried yet:**
   taking it back with the switch, and losing the video in a hold.
-- **`--assist full` adds forward/back and holds for up to 30 s (`--hold` up to 60). Not tried on the quad.** It starts from the pilot's
+- **`--assist full` adds forward/back and holds for up to 30 s (`--hold` up to 60). First flown on 2026-12-29
+  (`relay_20261229_200515`): four holds of 30 s, all ended by the time limit, the pilot giving only throttle.** By its own estimate it
+  stayed within 0.10 of the distance to the wall both ways, leaning at most 2.4 degrees, with no video gap during a hold.
+  Before those, the video stalled for over two minutes; the recorder restarted it until it recovered. **Giving back by the switch and on
+  lost video in a hold is still untried.** It starts from the pilot's
   average stick over the last 2 s as level, and also gives back when the pitch stick moves or when it has strayed 0.35 of the
   distance to the wall. With the quad at rest the zoom reads almost 0 (under 0.01 per second), so the 0.8 it reported towards the
   wall in the first hold was probably real. In the simulator, at 1:8 with light gusts, it strays 0.2-0.3 of the distance at 1.5-2 m over
