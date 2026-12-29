@@ -10,3 +10,4 @@ video-bridge/target/
 *.bbl
 *.mp4
 *.mkv
+video-bridge/firmware/

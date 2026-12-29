@@ -1,4 +1,5 @@
-"""Check live video: rate, gaps, lock, freezes and optical flow. Close FPV_Snowcatcher first; it needs the same dongle.
+"""Check live video: rate, gaps, lock, freezes and optical flow. Uses the Play RX app if it is running. Otherwise
+close FPV_Snowcatcher first; it needs the same dongle.
 
     uv run tools/live_check.py                # channel A1 (5865 MHz) for 60 s
     uv run tools/live_check.py --test-card    # no hardware
@@ -15,7 +16,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fpv_autopilot import devices  # noqa: E402
 from fpv_autopilot.flow import FlowTracker  # noqa: E402
-from fpv_autopilot.frames import Frame, LiveVideo  # noqa: E402
+from fpv_autopilot.frames import Frame, LiveVideo, PlayRX, playrx_naps, playrx_slot  # noqa: E402
 from fpv_autopilot.safety import Limits  # noqa: E402
 
 
@@ -57,7 +58,11 @@ def main():
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--test-card", action="store_true")
     args = ap.parse_args()
-    live = LiveVideo(*(["--test-card"] if args.test_card else [str(args.mhz), str(args.gain)]))
+    slot = None if args.test_card else playrx_slot()
+    print(f"picture from {f'Play RX, feed {slot}' if slot else 'the video bridge'}", flush=True)
+    if slot and (naps := playrx_naps()):
+        print(naps)
+    live = PlayRX(slot) if slot else LiveVideo(*(["--test-card"] if args.test_card else [str(args.mhz), str(args.gain)]))
     out = Path(__file__).resolve().parents[1] / "out" / "live_check.png"
     try:
         frame = live.next(timeout=20)

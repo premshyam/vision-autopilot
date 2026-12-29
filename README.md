@@ -75,9 +75,16 @@ power-on without a signal. Replug it and start within that minute.
   picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
   that flight it strays 0.3 of the viewing distance in light gusts (worst 0.43) and swings at 1 m if the gains are raised.
 - **The terminal app starts the flying tools too** (`./autopilot`, group Fly). It shows a warning and asks once; nothing has to be typed.
+- **The Play RX app can supply the video** ([scerstt/PlayRX](https://github.com/scerstt/PlayRX), since 2026-12-29). If it is running, `relay.py` and
+  `live_check.py` take its Motion JPEG feed (`http://localhost:8090/feed/1.mjpg`) instead of starting the video bridge. The feed has no
+  times, so pictures are dated on arrival. **Not flown.** First measure the tilt delay again and compare the picture's framing with the
+  bridge's, since the autopilot's settings were measured with the bridge. **App Nap has to be off for it:** in the background macOS dropped it
+  to priority 4, and it went from 50 pictures a second with no gap over 22 ms to 15 or none, with hundreds of receiver restarts. The relay
+  refuses to use it until `defaults write io.github.playrx.playrx NSAppSleepDisabled -bool YES` has been run. The bridge's own stalls are not explained by this.
 - **The relay shows a dashboard** (`fpv_autopilot/dashboard.py`, since 2026-12-29): who has control, both sticks with what the autopilot sends
   drawn over them, the horizon from the quad's tilt, battery, link, video and drift. It draws in its own thread, so a frozen terminal can't
   hold up the sticks (tested on simulated devices). The tilt comes only four times a second. `--plain` brings back the status line.
+- **Pocket sticks opens inside the app** (since 2026-12-29): both sticks, ranges and switches, live. `tools/pocket_check.py` still prints them.
 - **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
   left/right to the hover controller, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without

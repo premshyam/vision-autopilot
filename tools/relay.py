@@ -11,7 +11,8 @@
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
 quad's telemetry for 1.5 seconds, cuts the motors. ANGLE is always on and turtle always off.
-Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher. It shows no picture, and losing the
+Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher; if the Play RX app is running, its
+picture is used instead. It shows no picture, and losing the
 video never cuts the motors: you are the one watching the quad. The video has to be steady before the radio starts, so
 with --video power the quad first, and replug the Nomad when asked.
 
@@ -40,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fpv_autopilot import crsf, devices  # noqa: E402
 from fpv_autopilot.assist import Assist  # noqa: E402
 from fpv_autopilot.dashboard import DRAW_S, Auto, Dashboard, View  # noqa: E402
-from fpv_autopilot.frames import BRIDGE  # noqa: E402
+from fpv_autopilot.frames import BRIDGE, playrx_naps, playrx_slot  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
 from fpv_autopilot.relay import ARM_CHANNEL, BENCH, FLY, Recorder, fly  # noqa: E402
@@ -60,7 +61,8 @@ def main():
     args = ap.parse_args()
     if args.assist and not args.video:
         args.video = "5865"
-    if args.video:
+    slot = playrx_slot() if args.video and args.video != "test-card" else None
+    if args.video and not slot:
         if not BRIDGE.exists():
             sys.exit("the video bridge isn't built. Run: cd video-bridge && cargo build --release")
         if args.video != "test-card" and "dongle" not in devices.connected():
@@ -69,7 +71,12 @@ def main():
     if not args.video:
         return relay(args, path)
     reports = []
-    video = VideoLog(path.with_suffix(".mkv"), "--test-card" if args.video == "test-card" else args.video,
+    source = ("playrx", str(slot)) if slot else ("--test-card",) if args.video == "test-card" else (args.video,)
+    if slot:
+        if naps := playrx_naps():
+            sys.exit(naps)
+        print(f"Using the picture from Play RX, feed {slot}. Keep that app open; its channel setting is the one that counts.")
+    video = VideoLog(path.with_suffix(".mkv"), *source,
                      on_report=lambda report: reports[-1](report) if reports else None, flow=bool(args.assist))
     try:
         print("Power the quad now, with the arm switch off. Waiting for steady video...", flush=True)
