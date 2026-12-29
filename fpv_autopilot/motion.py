@@ -34,7 +34,7 @@ class Drift:
 
 
 class MotionEstimator:
-    def __init__(self, gain: np.ndarray = ROTATION_GAIN, attitude_lag: float = 0.0, max_interval: float = 0.35):
+    def __init__(self, gain: np.ndarray = ROTATION_GAIN, attitude_lag: float = 0.0, max_interval: float = 0.6):
         """attitude_lag: how much later than its frame an attitude sample arrives, in seconds."""
         self.gain = gain
         self.attitude_lag = attitude_lag

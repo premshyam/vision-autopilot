@@ -80,10 +80,10 @@ def test_the_replay_never_looks_ahead():
 
 
 def test_gaps_that_would_cut_the_motors_are_found():
-    t = np.concatenate([np.arange(0, 2, 1 / FPS), np.arange(2.4, 5, 1 / FPS)])
+    t = np.concatenate([np.arange(0, 2, 1 / FPS), np.arange(2.7, 6, 1 / FPS)])
     video, tracking = shadow.outages(t, np.ones(len(t), bool))
-    assert len(video) == 1 and video[0][1] == pytest.approx(0.4, abs=0.02) and not tracking
-    video, tracking = shadow.outages(t, ~((t > 3) & (t < 3.8)))
+    assert len(video) == 1 and video[0][1] == pytest.approx(0.7, abs=0.02) and not tracking
+    video, tracking = shadow.outages(t, ~((t > 3) & (t < 4.2)))
     assert len(video) == len(tracking) == 1 and tracking[0][0] == pytest.approx(3, abs=0.02)
 
 

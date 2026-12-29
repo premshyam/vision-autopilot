@@ -96,7 +96,7 @@ def test_the_check_notices_a_stall_that_recovers(monkeypatch):
     from live_check import watch
 
     class Stalling:
-        """60 frames a second, silent from 0.5 to 0.9 s."""
+        """60 frames a second, silent from 0.5 to 1.2 s."""
         process = type("P", (), {"poll": lambda self: None})()
 
         def __init__(self):
@@ -105,14 +105,14 @@ def test_the_check_notices_a_stall_that_recovers(monkeypatch):
         def next(self, after, timeout):
             end = time.monotonic() + timeout
             while (now := time.monotonic()) < end:
-                if now - after >= 1 / 60 and not 0.5 < now - self.start < 0.9:
+                if now - after >= 1 / 60 and not 0.5 < now - self.start < 1.2:
                     self.good_at = now
                     return frames.Frame(now, np.zeros((48, 64, 3), np.uint8))
                 time.sleep(0.001)
 
     live = Stalling()
-    seen = watch(live, live.next(-1.0, 1), 1.5)
-    assert seen.losses == 1 and 0.38 < np.diff(seen.times).max() < 0.5
+    seen = watch(live, live.next(-1.0, 1), 1.8)
+    assert seen.losses == 1 and 0.68 < np.diff(seen.times).max() < 0.8
 
 
 @pytest.mark.parametrize("speed,slow", [(2, True), (3, False), (4, False)])

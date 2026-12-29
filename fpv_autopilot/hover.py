@@ -36,7 +36,7 @@ class Gains:
     trim: float = 0.3
     max_tilt: float = 6.0
     max_trim: float = 3.0
-    stale_s: float = 0.35
+    stale_s: float = 0.6
 
 
 class _Axis:

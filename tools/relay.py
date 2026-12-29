@@ -6,7 +6,7 @@
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
-quad's telemetry for a second, cuts the motors. ANGLE is always on and turtle always off.
+quad's telemetry for 1.5 seconds, cuts the motors. ANGLE is always on and turtle always off.
 Recordings go to out/flights/. --video needs the dongle, so close FPV_Snowcatcher. It shows no picture, and losing the
 video never cuts the motors: you are the one watching the quad. The video has to be steady before the radio starts, so
 with --video power the quad first, and replug the Nomad when asked.

@@ -1,7 +1,7 @@
 """Read the Nomad's settings over USB and, only if asked, change its telemetry ratio.
 
     uv run tools/nomad_telemetry.py PORT             # read only
-    uv run tools/nomad_telemetry.py PORT --set 1:4   # change the ratio, then check that nothing else changed
+    uv run tools/nomad_telemetry.py PORT --set 1:8   # change the ratio, then check that nothing else changed
 
 Uses the same messages as the radio's ELRS menu. The write is sent once, and only if the device, firmware version and
 setting are exactly the expected ones. Disarmed channels are sent throughout.
@@ -23,7 +23,7 @@ DEVICE, VERSION = "RM Nomad X-Band", (4, 1, 0)
 SELECTION, COMMAND, HIDDEN = 9, 13, 0x80
 NAME = "Telem Ratio"
 OPTIONS = ["Std", "Off", "1:128", "1:64", "1:32", "1:16", "1:8", "1:4", "1:2", "Race"]
-ALLOWED = ["Std", "1:16", "1:8", "1:4", "1:2"]
+ALLOWED = ["Std", "1:16", "1:8", "1:2"]  # not 1:4: Betaflight before 2026.12.2 can ignore throttle, then jump to full
 
 
 class Refused(Exception):

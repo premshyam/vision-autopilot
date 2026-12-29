@@ -55,7 +55,7 @@ def test_stale_tracking_drops_to_trim_and_a_gap_starts_a_new_hold():
     fed(h, sideways=15, n=10)
     trim = stick_for_tilt(h.right.trim)
     assert h.command(1.0, 1250).roll > trim > 0
-    assert h.command(1.5, 1250).roll == pytest.approx(trim)
+    assert h.command(1.6, 1250).roll == pytest.approx(trim)
     h.update(Drift(2.0, 0, 0, 0))
     assert h.command(2.0, 1250).roll == pytest.approx(trim)
 
@@ -81,6 +81,17 @@ def test_holds_in_still_air_and_drifts_away_without_control():
 def test_holds_across_delays_and_distances(distance, delay, lag_error):
     world = World(distance=distance, video_delay=delay, lag_error=lag_error)
     assert strays(world) < 0.35 * distance
+
+
+@pytest.mark.parametrize("every", [0.1, 0.2, 0.3])
+def test_short_video_stalls_are_ridden_out_with_slow_telemetry(every):
+    """The dongle's stream has stalled for 0.4 s at a time. Telemetry at 1:8 is expected about every 0.2 s."""
+    world = World(distance=1.5, video_delay=0.05, telemetry_delay=0.155, telemetry_every=every, stall=0.45)
+    assert strays(world) < 0.8
+
+
+def test_a_long_video_stall_still_cuts_the_motors():
+    assert run(World(stall=0.8), HoverController(forward=True))[2] == "video lost"
 
 
 def test_learns_a_wrong_level():
