@@ -80,7 +80,7 @@ def test_help_opens_and_closes(drive):
 
 def test_filter_and_go_to(drive):
     app, text, _ = drive("slash", *"pocket", "enter")
-    assert list(app.rows) == ["sticks", "relay"]
+    assert {"sticks", "relay"} <= set(app.rows) and len(app.rows) < len(catalog.TOOLS)
     assert len(drive("slash", *"pocket", "enter", "escape")[0].rows) == len(catalog.TOOLS)
     assert "Nothing matches" in drive("slash", *"zzz")[1]
     assert drive("colon", *"dev", "enter")[0].view == "devices"
@@ -100,16 +100,25 @@ def test_enter_runs_a_ready_tool(drive):
 def test_a_tool_missing_its_device_explains_instead_of_starting(drive):
     _, text, launched = drive("colon", *"arm", "enter", "enter")
     assert not launched and "can't start yet" in text and "Nomad not found" in text
-    assert drive("colon", *"arm", "enter", "enter", plugged=ALL)[2] == [["bench.py", "/dev/fake", "--allow-arm"]]
+
+
+@pytest.mark.parametrize("key,name", [("arm", "Arming test"), ("relay", "Pocket relay"), ("hover", "Hover hold + height")])
+def test_what_spins_the_motors_warns_and_asks_first(drive, key, name):
+    go = ("colon", *key, "enter", "enter")
+    for size in ((120, 34), (80, 24)):
+        _, text, launched = drive(*go, plugged=ALL, size=size)
+        assert "MOTORS WILL SPIN" in text and "Enter to start, Esc to cancel" in text and not launched
+    assert drive(*go, "escape", plugged=ALL)[2] == []
+    assert drive(*go, "enter", plugged=ALL)[2] == [[*catalog.BY_KEY[key].args(), "--confirmed"]]
 
 
 def test_what_can_arm_is_marked_and_nothing_changes_the_nomad():
     for tool in catalog.TOOLS:
         args = tool.args()
         assert ("--allow-arm" in args or args[0] == "relay.py") == (tool.radio == catalog.ARMS)
-        assert "--set" not in args and "--fly" not in args
+        assert "--set" not in args and ("--fly" in args) == (tool.group == "Fly") and "--confirmed" not in args
         assert (args[0] in ("bench.py", "nomad_telemetry.py", "relay.py")) == (tool.radio != catalog.NOTHING)
-        assert tool.radio != catalog.ARMS or "PROPS OFF" in " ".join(tool.steps)
+        assert tool.radio != catalog.ARMS or ("Props on" if tool.group == "Fly" else "PROPS OFF") in " ".join(tool.steps)
         assert (ROOT / "tools" / args[0]).exists()
     assert "PROPS" in " ".join(catalog.BY_KEY["arm"].steps)
 

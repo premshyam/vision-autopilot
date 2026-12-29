@@ -45,7 +45,7 @@ Other
 
 The panel on the right explains the chosen row and what it still needs.
 RADIO says what a tool transmits: off is nothing, sends is disarmed signals,
-and MOTORS means it can spin them. Those tools ask you to type PROPS OFF first.
+and MOTORS means it can spin them. Those tools warn you and ask before they start.
 
 Press Esc to close this help."""
 
@@ -55,6 +55,22 @@ class Help(ModalScreen):
 
     def compose(self) -> ComposeResult:
         yield Static(HELP, id="help", markup=False)
+
+
+class Confirm(ModalScreen[bool]):
+    """The warning before anything that can spin the motors."""
+    BINDINGS = [("enter,y", "dismiss(True)", "Start"), ("escape,n,q", "dismiss(False)", "Cancel")]
+
+    def __init__(self, tool: catalog.Tool, notes: list[str]):
+        super().__init__()
+        self.tool, self.notes = tool, notes
+
+    def compose(self) -> ComposeResult:
+        text = Text(f"{self.tool.name}: MOTORS WILL SPIN\n", "bold red")
+        text.append("Enter to start, Esc to cancel\n\n", "bold")
+        text.append("".join(f"  {i}. {s}\n" for i, s in enumerate(self.tool.steps, 1)), "not bold default")
+        text.append("".join(f"\n{n}\n" for n in self.notes), "yellow")
+        yield Static(text, id="confirm")
 
 
 class Autopilot(App):
@@ -69,7 +85,8 @@ class Autopilot(App):
     #side:focus { border: round $accent; }
     #prompt { display: none; height: 3; }
     #prompt.open { display: block; }
-    Help { align: center middle; }
+    Help, Confirm { align: center middle; }
+    #confirm { width: 80; max-width: 100%; height: auto; max-height: 100%; border: round $error; padding: 1 2; background: $surface; }
     #help { width: 80; max-width: 100%; height: auto; max-height: 100%; border: round $accent; padding: 1 2; background: $surface; }
     """
     BINDINGS = [
@@ -298,6 +315,9 @@ class Autopilot(App):
         if isinstance(item, catalog.Tool):
             if problems := catalog.problems(item, self.plugged):
                 self.notify("\n".join(problems), title=f"{item.name} can't start yet", severity="warning")
+            elif item.radio == catalog.ARMS:
+                self.push_screen(Confirm(item, catalog.warnings(item, self.plugged)),
+                                 lambda yes: self.launch(item.name, [*item.args(), "--confirmed"]) if yes else None)
             else:
                 self.launch(item.name, item.args())
         elif isinstance(item, devices.Kind):

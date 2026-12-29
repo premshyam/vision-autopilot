@@ -6,6 +6,7 @@
     uv run tools/relay.py PORT --fly --assist watch   # the hover controller works on live video, but only logs
     uv run tools/relay.py PORT --fly --assist hold    # the ANGLE switch lends it left/right
     uv run tools/relay.py PORT --fly --assist full    # left/right and forward/back
+    uv run tools/relay.py PORT --fly --assist all     # those and throttle
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
@@ -15,7 +16,7 @@ video never cuts the motors: you are the one watching the quad. The video has to
 with --video power the quad first, and replug the Nomad when asked.
 
 With --assist (it includes --video) the Pocket's ANGLE switch asks the hover controller to hold position. You always keep
-throttle and yaw, and forward/back too with hold. Flip the switch or move a stick it controls to take it back. Lost video,
+yaw, throttle unless it is all, and forward/back too with hold. Flip the switch or move a stick it controls to take it back. Lost video,
 lost tracking or straying too far also give it back. There is no time limit.
 After a hand-back the switch has to go off and on again. The Mac says "auto" and "yours".
 The throttle has to be above 1150 for it to take over.
@@ -40,6 +41,7 @@ from fpv_autopilot.frames import BRIDGE  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
 from fpv_autopilot.relay import ARM_CHANNEL, BENCH, FLY, Recorder, fly  # noqa: E402
+from fpv_autopilot.confirm import confirm  # noqa: E402
 from fpv_autopilot.video_log import VideoLog  # noqa: E402
 
 
@@ -48,7 +50,8 @@ def main():
     ap.add_argument("port")
     ap.add_argument("--fly", action="store_true")
     ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
-    ap.add_argument("--assist", choices=("watch", "hold", "full"))
+    ap.add_argument("--assist", choices=("watch", "hold", "full", "all"))
+    ap.add_argument("--confirmed", action="store_true", help="the terminal app has already shown the warning")
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "flights")
     args = ap.parse_args()
     if args.assist and not args.video:
@@ -76,11 +79,10 @@ def main():
 
 
 def relay(args, path: Path, video: VideoLog | None = None, reports: list | None = None):
-    word = "FLY" if args.fly else "PROPS OFF"
-    print("The Pocket's model must have internal and external RF off." +
-          (" Clear the room, and check that all four motors spin before adding throttle." if args.fly else ""))
-    if input(f"Motors will spin. Type {word} to continue: ").strip() != word:
-        sys.exit("not confirmed")
+    if video or not args.confirmed:
+        print("MOTORS WILL SPIN. " + ("Clear the room, and check that all four motors spin before adding throttle." if args.fly else
+                                      "TAKE THE PROPS OFF.") + " The Pocket's model must have internal and external RF off.")
+        confirm()
     try:
         pocket = Pocket(bluetooth=not args.fly)
     except OSError:
@@ -89,7 +91,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
     recorder = Recorder(path)
     if video:
         reports.append(lambda report: recorder.add("video", **report))
-    assist = Assist(act=args.assist != "watch", forward=args.assist == "full") if args.assist else None
+    assist = Assist(act=args.assist != "watch", forward=args.assist in ("full", "all"), height=args.assist == "all") if args.assist else None
     recorder.add("start", wall=time.time(), assist=args.assist, fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began = 0.0, time.monotonic()
 
@@ -99,7 +101,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
     def helper():
         if not assist:
             return ""
-        who = f"{'AUTO' if assist.act else 'auto would'} roll {assist.roll:+.0f} pitch {assist.pitch:+.0f}" if assist.active else f"YOURS: {assist.why}"
+        who = f"{'AUTO' if assist.act else 'auto would'} roll {assist.roll:+.0f} pitch {assist.pitch:+.0f}{f' throttle {assist.throttle:.0f}' if assist.throttle else ''}" if assist.active else f"YOURS: {assist.why}"
         return who + " | "
 
     def announce(active):

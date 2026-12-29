@@ -87,7 +87,8 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
             announce(assist.active)
         if assist.drift and assist.drift is not drifted:
             drifted = assist.drift
-            recorder.add("drift", drift=asdict(drifted), roll=round(assist.roll, 1), pitch=round(assist.pitch, 1), pilot=sticks.channels[0] - MID)
+            recorder.add("drift", drift=asdict(drifted), roll=round(assist.roll, 1), pitch=round(assist.pitch, 1),
+                         throttle=assist.throttle and round(assist.throttle, 1), pilot=sticks.channels[0] - MID)
         return sent
 
     def listen():

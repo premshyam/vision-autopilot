@@ -11,7 +11,8 @@ from test_relay import relay  # noqa: F401
 
 from fpv_autopilot.assist import Assist, Terms
 from fpv_autopilot.flow import Motion
-from fpv_autopilot.hover import FOCAL_PX, Gains, HoverController, stick_for_tilt
+from fpv_autopilot.hover import FOCAL_PX, Gains, HeightHold, HoverController, stick_for_tilt
+from fpv_autopilot.motion import Drift
 from fpv_autopilot.safety import ANGLE, ARM, THROTTLE, Command
 from fpv_autopilot.sim import World, run
 
@@ -21,8 +22,8 @@ HOVER = Command(0.0, roll=8, pitch=-20, throttle=1250, yaw=5)
 class Flight:
     """Feeds an Assist at 60 pictures and 4 tilt samples a second, the quad level and drifting sideways."""
 
-    def __init__(self, act=True, drift=-20.0, closing=0.0, **kwargs):
-        self.assist, self.t, self.n, self.drift, self.closing = Assist(act, **kwargs), 100.0, 0, drift, closing
+    def __init__(self, act=True, drift=-20.0, closing=0.0, rising=0.0, **kwargs):
+        self.assist, self.t, self.n, self.drift, self.closing, self.rising = Assist(act, **kwargs), 100.0, 0, drift, closing, rising
         self.pilot, self.switch, self.armed, self.video, self.tracked, self.tilt = HOVER, False, True, True, True, True
 
     def go(self, seconds, **change):
@@ -32,7 +33,7 @@ class Flight:
             self.t += 1 / 60
             self.n += 1
             if self.video:
-                self.assist.motion(self.t, Motion(self.drift / 60, 0, 0, math.exp(self.closing / 60), 99, 99) if self.tracked else None)
+                self.assist.motion(self.t, Motion(self.drift / 60, self.rising / 60, 0, math.exp(self.closing / 60), 99, 99) if self.tracked else None)
             if self.tilt and self.n % 15 == 0:
                 self.assist.attitude(self.t, {"roll": 0.0, "pitch": 0.0, "yaw": 0.0})
             self.sent = self.assist.step(self.t, replace(self.pilot, t=self.t), self.switch, self.armed)
@@ -125,6 +126,73 @@ def test_full_gives_back_when_it_strays_and_will_not_start_while_closing_in():
     f.go(3)
     f.go(0.1, switch=True)
     assert not f.assist.active and f.assist.why == "moving too fast"
+
+
+def everything(**kwargs):
+    return Flight(forward=True, height=True, drift=0, **kwargs)
+
+
+def test_height_works_against_the_climb_around_the_pilots_throttle():
+    assert 1150 < everything(rising=5).holding().sent.throttle < 1247
+    assert 1253 < everything(rising=-5).holding().sent.throttle < 1355
+    f = everything().holding()
+    assert f.sent.throttle == pytest.approx(1250) and f.sent.yaw == 5
+
+
+def test_height_only_leaves_the_throttle_alone_when_not_asked():
+    assert full(drift=0, rising=5).holding().sent.throttle == 1250
+
+
+@pytest.mark.parametrize("throttle", [1180, 1320, 988])
+def test_moving_the_throttle_takes_over(throttle):
+    f = everything().holding()
+    f.go(0.02, pilot=replace(HOVER, throttle=throttle))
+    assert not f.assist.active and f.sent.throttle == throttle
+
+
+def test_height_gives_back_when_it_climbs_too_far_and_will_not_start_while_climbing():
+    f = everything(rising=15).holding()
+    f.go(4)
+    assert not f.assist.active and f.assist.why == "it climbed or sank too far" and f.sent.throttle == 1250
+    f = everything(rising=30)
+    f.go(3)
+    f.go(0.1, switch=True)
+    assert f.assist.why == "moving too fast"
+
+
+def test_height_can_never_command_more_than_its_share():
+    h = HeightHold(1250)
+    for i in range(400):
+        h.update(Drift(i / 4, 0, -500, 0))
+    assert h.throttle() <= 1250 + 45 + 60
+    h.update(Drift(200, 0, math.nan, 0))
+    assert math.isfinite(h.throttle())
+
+
+@pytest.mark.parametrize("distance", [1.0, 2.0, 4.0])
+def test_height_holds_on_the_measured_quad(distance):
+    """0.033 m/s2 per us of throttle and 0.25 s tilt data, 0.27 s late, as flown; a sagging battery, light gusts, and a first
+    throttle that is 10 us off."""
+    worst = []
+    for seed in range(6):
+        rng, h, dt = np.random.default_rng(seed), HeightHold(1250), 0.005
+        z = v = gust = seen = 0.0
+        waiting, sent, path = [], [1250.0] * 20, []
+        for i in range(12000):
+            t = i * dt
+            gust += -gust * dt / 1.5 + 0.1 * math.sqrt(2 * dt / 1.5) * rng.standard_normal()
+            sent.append(h.throttle())
+            v += (0.033 * (sent.pop(0) - 1260 - 0.17 * t) + gust - 0.25 * v) * dt
+            z += v * dt
+            if i % 50 == 0 and i:
+                waiting.append((t + 0.27, (z - seen) / 0.25 / distance * FOCAL_PX + 0.6 * rng.standard_normal()))
+                seen = z
+            while waiting and waiting[0][0] <= t:
+                at, speed = waiting.pop(0)
+                h.update(Drift(at, 0, speed, 0))
+            path.append(abs(z) / distance)
+        worst.append(max(path))
+    assert np.median(worst) < 0.4 and max(worst) < 0.55
 
 
 def test_a_hold_has_no_time_limit():

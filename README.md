@@ -69,6 +69,12 @@ power-on without a signal. Replug it and start within that minute.
   distance to the wall. With the quad at rest the zoom reads almost 0 (under 0.01 per second), so the 0.8 it reported towards the
   wall in the first left/right hold was real: it was sliding along the floor. In the simulator, at 1:8 with light gusts, it strays 0.2-0.3 of the distance at 1.5-2 m over
   37 s (worst 0.4), more at 1 m; with gusts twice as strong it usually passes 0.35 and hands back.
+- **`--assist all` also takes the throttle. Built on 2026-12-29, not flown.** It keeps the picture from sliding up or down, around the
+  throttle the pilot was hovering with: at most 45 us of correction, plus 60 us learned. It doesn't know its height and can't land.
+  Moving the throttle by 60 us takes over, and so does drifting half the viewing distance up or down. In the three real hovers the
+  picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
+  that flight it strays 0.3 of the viewing distance in light gusts (worst 0.43) and swings at 1 m if the gains are raised.
+- **The terminal app starts the flying tools too** (`./autopilot`, group Fly). It shows a warning and asks once; nothing has to be typed.
 - **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
   left/right to the hover controller, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
@@ -294,7 +300,7 @@ groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as r
 ```
 
 - Agents can see the devices, recordings and bench runs, and start, watch and stop tools, one at a time.
-- **They cannot arm.** The arming test asks a person to type `PROPS OFF`, so only a person can start it. Changing the
+- **They cannot arm.** The server refuses every tool that can spin the motors, so only a person can start them. Changing the
   Nomad's settings isn't offered either.
 - Tools that transmit disarmed channels have a separate call, marked as risky so that clients can ask before each use. The
   agent must also say that nobody is flying. The server can't check that, so don't auto-approve `start_radio_tool`.

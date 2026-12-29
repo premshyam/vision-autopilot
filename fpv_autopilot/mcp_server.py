@@ -1,7 +1,7 @@
 """The autopilot's tools for AI agents, over MCP on stdin and stdout.
 
-Agents can look at everything and run every tool except the arming test. That one asks a person to type PROPS OFF, and an
-agent typing it would prove nothing, so it can only be started by hand. Changing the Nomad's settings is left out too.
+Agents can look at everything and run every tool except those that can spin the motors. Those are refused here, because a
+person has to be next to the quad, so they can only be started by hand. Changing the Nomad's settings is left out too.
 """
 from typing import Annotated, Any
 

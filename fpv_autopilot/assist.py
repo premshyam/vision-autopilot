@@ -1,13 +1,13 @@
 """Assisted hover: the pilot flies, and a switch lends left/right, or that and forward/back, to the hover controller. No I/O.
 
-The pilot always has throttle and yaw. Anything unusual gives the rest back too, rather than cutting the motors, because
+The pilot always has yaw, and throttle unless that is lent too. Anything unusual gives the rest back too, rather than cutting the motors, because
 the pilot is flying and can see the quad. After that the switch has to go off and on again.
 """
 from collections import deque
 from dataclasses import dataclass, replace
 
 from .flow import Motion
-from .hover import FOCAL_PX, Gains, HoverController, tilt_for_stick
+from .hover import FOCAL_PX, Gains, HeightHold, HoverController, tilt_for_stick
 from .motion import ATTITUDE_LAG, Drift, MotionEstimator
 from .safety import Command
 
@@ -24,25 +24,29 @@ class Terms:
     speed: float = 0.4        # sideways speed / distance to the wall, per second
     closing: float = 0.2      # the same towards or away from the wall
     strayed: float = 0.35     # how far from where it started, / distance to the wall
+    climbed: float = 0.5      # the same up or down
     stick_us: float = 60.0    # stick movement that takes control back; letting go of the stick doesn't
     level_s: float = 2.0      # the pilot's average stick over this long is taken as level
     flying_us: float = 1150.0
 
 
 class Assist:
-    def __init__(self, act: bool, terms: Terms = Terms(), attitude_lag: float = ATTITUDE_LAG, forward: bool = False):
+    def __init__(self, act: bool, terms: Terms = Terms(), attitude_lag: float = ATTITUDE_LAG, forward: bool = False,
+                 height: bool = False):
         """act=False only watches: it works out and reports the same commands, but the pilot's sticks are always sent.
-        forward=True takes forward/back as well as left/right."""
-        self.act, self.terms, self.forward = act, terms, forward
+        forward=True takes forward/back as well as left/right, and height=True takes throttle too."""
+        self.act, self.terms, self.forward, self.height = act, terms, forward, height
         self.active = False
         self.why = "switch was already on"  # why the pilot has control
+        self.throttle: float | None = None
         self.roll = self.pitch = 0.0  # what the controller wants, in microseconds from centre
         self.drift: Drift | None = None
         self._estimator = MotionEstimator(attitude_lag=attitude_lag)
         self._controller = HoverController(forward=forward)
+        self._height = HeightHold(0.0)
         self._ready = False      # the switch has been seen off since the last hand-back
-        self._start = (0.0, 0.0)
-        self._sticks: deque[tuple[float, float, float]] = deque()
+        self._start = (0.0, 0.0, 0.0)
+        self._sticks: deque[tuple[float, float, float, float]] = deque()
         self._video: deque[float] = deque(maxlen=2)
         self._steady: float | None = None
         self._heard: float | None = None
@@ -65,6 +69,7 @@ class Assist:
             self.drift = drift
             if self.active:
                 self._controller.update(drift)
+                self._height.update(drift)
 
     def _obstacle(self, now: float, pilot: Command, armed: bool) -> str | None:
         """Why the controller can't have control now, whether or not it already does."""
@@ -81,7 +86,7 @@ class Assist:
 
     def step(self, now: float, pilot: Command, switch: bool, armed: bool) -> Command:
         """The command to send: the pilot's, with roll, and pitch if asked for, replaced while the controller has them."""
-        self._sticks.append((now, pilot.roll, pilot.pitch))
+        self._sticks.append((now, pilot.roll, pilot.pitch, pilot.throttle))
         while now - self._sticks[0][0] > self.terms.level_s:
             self._sticks.popleft()
         t, why = self.terms, self._obstacle(now, pilot, armed)
@@ -92,6 +97,10 @@ class Assist:
                 why = "you moved the roll stick"
             elif self.forward and self._moved(pilot.pitch, self._start[1]):
                 why = "you moved the pitch stick"
+            elif self.height and abs(pilot.throttle - self._start[2]) > t.stick_us:
+                why = "you moved the throttle"
+            elif self.height and abs(self._height.offset) > t.climbed:
+                why = "it climbed or sank too far"
             elif max(abs(self._controller.right.offset), abs(self._controller.forward.offset) * self.forward) > t.strayed:
                 why = "it strayed too far"
         elif switch and self._ready and not why:
@@ -99,7 +108,8 @@ class Assist:
                 why = "video not steady yet"
             elif abs(self.drift.sideways) / FOCAL_PX > t.speed:
                 why = "moving too fast"
-            elif self.forward and abs(self.drift.zoom) > t.closing:
+            elif (self.forward and abs(self.drift.zoom) > t.closing) or (
+                    self.height and abs(self.drift.vertical) / FOCAL_PX > t.closing):
                 why = "moving too fast"
             elif abs(pilot.roll) > t.stick_us:
                 why = "centre the roll stick"
@@ -108,18 +118,22 @@ class Assist:
                 self._controller = HoverController(forward=self.forward)
                 if self.forward:
                     self._controller.right.trim, self._controller.forward.trim = self._level()
-                self._start = pilot.roll, pilot.pitch
+                self._height = HeightHold(self._mean(3))
+                self._start = pilot.roll, pilot.pitch, pilot.throttle
         elif switch and not self._ready:
             why = self.why
         if switch and why:
             self._ready = False
         self.active, self.why = not why, why or ""
-        self.roll = self.pitch = 0.0
+        self.roll, self.pitch, self.throttle = 0.0, 0.0, None
         if self.active:
+            if self.height:
+                self.throttle = max(t.flying_us, self._height.throttle())
             wanted = self._controller.command(now, pilot.throttle)
             self.roll, self.pitch = wanted.roll, wanted.pitch
             if self.act:
-                return replace(pilot, roll=self.roll, pitch=self.pitch if self.forward else pilot.pitch)
+                return replace(pilot, roll=self.roll, pitch=self.pitch if self.forward else pilot.pitch,
+                               throttle=self.throttle if self.height else pilot.throttle)
         return pilot
 
     def _moved(self, stick: float, start: float) -> bool:
@@ -128,4 +142,7 @@ class Assist:
     def _level(self) -> list[float]:
         """Roll and pitch in degrees that the pilot needed to stay still: the quad's own idea of level is a bit off."""
         most = Gains().max_trim
-        return [max(-most, min(most, tilt_for_stick(sum(s[k] for s in self._sticks) / len(self._sticks)))) for k in (1, 2)]
+        return [max(-most, min(most, tilt_for_stick(self._mean(k)))) for k in (1, 2)]
+
+    def _mean(self, k: int) -> float:
+        return sum(s[k] for s in self._sticks) / len(self._sticks)

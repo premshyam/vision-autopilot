@@ -72,7 +72,7 @@ class Relay:
 def relay(tmp_path):
     made = []
 
-    def go(*args, word="FLY"):
+    def go(*args, word=""):
         made.append(Relay(tmp_path, *args, word=word))
         return made[-1]
     yield go
@@ -127,15 +127,15 @@ def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
 
 
 def test_bench_mode_never_leaves_minimum_throttle(relay):
-    r = relay(word="PROPS OFF")
+    r = relay(word="")
     r.arm()
     r.put("1500 1500 2012 1500 1")
     time.sleep(0.5)
     assert r.nomad.armed()[-1] and max(ch[THROTTLE] for _, ch in r.nomad.frames) <= 1001
 
 
-@pytest.mark.parametrize("args,word", [((), "FLY"), (("--fly",), "PROPS OFF"), (("--fly",), "")])
-def test_the_wrong_word_transmits_nothing(relay, args, word):
+@pytest.mark.parametrize("args,word", [((), "n"), (("--fly",), "no"), (("--fly",), "q")])
+def test_cancelling_transmits_nothing(relay, args, word):
     r = relay(*args, word=word)
     assert "not confirmed" in r.process.communicate(timeout=10)[0] and not r.nomad.frames
 
@@ -158,7 +158,7 @@ def test_flying_over_bluetooth_is_refused(relay, tmp_path):
 
 
 def test_starting_with_the_arm_switch_on_does_not_arm(relay, tmp_path):
-    r = relay("--fly", word="")
+    r = relay("--fly", word="n")
     r.process.communicate(timeout=10)
     r.put(ARMED)
     master, slave = pty.openpty()
