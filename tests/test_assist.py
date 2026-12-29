@@ -64,7 +64,6 @@ def test_watching_never_changes_the_sticks():
     ({"video": False}, 0.3, "video lost"),
     ({"tracked": False}, 0.3, "video lost"),
     ({"tilt": False}, 1.1, "tracking lost"),
-    ({}, 10, "time is up"),
 ])
 def test_control_goes_back_to_the_pilot(change, seconds, why):
     f = Flight(drift=0).holding()
@@ -128,11 +127,9 @@ def test_full_gives_back_when_it_strays_and_will_not_start_while_closing_in():
     assert not f.assist.active and f.assist.why == "moving too fast"
 
 
-def test_the_time_limit_can_be_longer():
-    f = full(drift=0, terms=Terms(hold_s=30)).holding()
-    assert f.go(28).active
-    f.go(2)
-    assert f.assist.why == "time is up"
+def test_a_hold_has_no_time_limit():
+    f = full(drift=0).holding()
+    assert f.go(300).active
 
 
 @pytest.mark.parametrize("change,why", [
@@ -256,15 +253,10 @@ def test_terms_are_stricter_than_the_safety_gate():
     assert Terms().video_s < Limits().video_s and Terms().tracking_s < Limits().tracking_s and FOCAL_PX == 100
 
 
-def test_the_whole_program_holds_both_ways_for_longer(relay, bridge):  # noqa: F811
-    r = fly(relay, "--assist", "full", "--hold", "20")
+def test_the_whole_program_holds_both_ways(relay, bridge):  # noqa: F811
+    r = fly(relay, "--assist", "full")
     r.until(lambda ch: ch[0] < 1450)
     ch = r.nomad.frames[-1][1]
     assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1520], abs=1)
     r.put("1500 1600 1250 1520 1 2012")
     r.until(lambda ch: ch[:2] == pytest.approx([1500, 1600], abs=1), timeout=0.5)
-
-
-def test_a_hold_longer_than_a_minute_is_refused(relay):  # noqa: F811
-    r = relay("--fly", "--assist", "full", "--hold", "90")
-    assert "between 1 and 60" in r.process.communicate(timeout=10)[0] and not r.nomad.frames

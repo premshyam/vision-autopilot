@@ -4,8 +4,8 @@
     uv run tools/relay.py PORT --fly    # full sticks and throttle, as if flying with the Pocket directly
     uv run tools/relay.py PORT --video  # also record the quad's video, with or without --fly
     uv run tools/relay.py PORT --fly --assist watch   # the hover controller works on live video, but only logs
-    uv run tools/relay.py PORT --fly --assist hold    # the ANGLE switch lends it left/right for up to 10 s
-    uv run tools/relay.py PORT --fly --assist full    # left/right and forward/back, for up to 30 s (--hold to change)
+    uv run tools/relay.py PORT --fly --assist hold    # the ANGLE switch lends it left/right
+    uv run tools/relay.py PORT --fly --assist full    # left/right and forward/back
 
 The Pocket's own radio must be off. Bluetooth works for the bench, but --fly needs the USB cable. The Pocket's channel 10
 switch arms. SPACE cuts the motors, r clears a fault, q ends. Losing the Pocket, or the
@@ -16,7 +16,8 @@ with --video power the quad first, and replug the Nomad when asked.
 
 With --assist (it includes --video) the Pocket's ANGLE switch asks the hover controller to hold position. You always keep
 throttle and yaw, and forward/back too with hold. Flip the switch or move a stick it controls to take it back. Lost video,
-lost tracking, straying too far or the time limit also give it back; then the switch has to go off and on again. The Mac says "auto" and "yours".
+lost tracking or straying too far also give it back. There is no time limit.
+After a hand-back the switch has to go off and on again. The Mac says "auto" and "yours".
 The throttle has to be above 1150 for it to take over.
 """
 import argparse
@@ -34,7 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fpv_autopilot import crsf, devices  # noqa: E402
-from fpv_autopilot.assist import Assist, Terms  # noqa: E402
+from fpv_autopilot.assist import Assist  # noqa: E402
 from fpv_autopilot.frames import BRIDGE  # noqa: E402
 from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
@@ -48,13 +49,8 @@ def main():
     ap.add_argument("--fly", action="store_true")
     ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
     ap.add_argument("--assist", choices=("watch", "hold", "full"))
-    ap.add_argument("--hold", type=float, metavar="SECONDS", help="time limit of one hold, up to 60 (default 10, or 30 with full)")
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "flights")
     args = ap.parse_args()
-    limit = args.hold or (30 if args.assist == "full" else 10)
-    if not 1 <= limit <= 60:
-        sys.exit("--hold has to be between 1 and 60 seconds")
-    args.hold = limit
     if args.assist and not args.video:
         args.video = "5865"
     if args.video:
@@ -93,7 +89,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
     recorder = Recorder(path)
     if video:
         reports.append(lambda report: recorder.add("video", **report))
-    assist = Assist(act=args.assist != "watch", terms=Terms(hold_s=args.hold), forward=args.assist == "full") if args.assist else None
+    assist = Assist(act=args.assist != "watch", forward=args.assist == "full") if args.assist else None
     recorder.add("start", wall=time.time(), assist=args.assist, fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began = 0.0, time.monotonic()
 

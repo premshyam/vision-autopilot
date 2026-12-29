@@ -18,7 +18,6 @@ ON_US = 1700
 @dataclass(frozen=True)
 class Terms:
     """When the controller may take over, and when it has to give back."""
-    hold_s: float = 10.0
     video_s: float = 0.25     # stricter than the safety gate, because the pilot can take over at once
     tracking_s: float = 0.7   # tilt data comes every 0.25 s and is 0.1 s old
     steady_s: float = 2.0     # video without a gap before it may start
@@ -42,7 +41,6 @@ class Assist:
         self._estimator = MotionEstimator(attitude_lag=attitude_lag)
         self._controller = HoverController(forward=forward)
         self._ready = False      # the switch has been seen off since the last hand-back
-        self._since = 0.0
         self._start = (0.0, 0.0)
         self._sticks: deque[tuple[float, float, float]] = deque()
         self._video: deque[float] = deque(maxlen=2)
@@ -96,8 +94,6 @@ class Assist:
                 why = "you moved the pitch stick"
             elif max(abs(self._controller.right.offset), abs(self._controller.forward.offset) * self.forward) > t.strayed:
                 why = "it strayed too far"
-            elif now - self._since > t.hold_s:
-                why = "time is up"
         elif switch and self._ready and not why:
             if self._steady is None or now - self._steady < t.steady_s:
                 why = "video not steady yet"
@@ -112,7 +108,7 @@ class Assist:
                 self._controller = HoverController(forward=self.forward)
                 if self.forward:
                     self._controller.right.trim, self._controller.forward.trim = self._level()
-                self._since, self._start = now, (pilot.roll, pilot.pitch)
+                self._start = pilot.roll, pilot.pitch
         elif switch and not self._ready:
             why = self.why
         if switch and why:

@@ -59,7 +59,7 @@ power-on without a signal. Replug it and start within that minute.
   motors ran at 82-83% of their hover speed, about 70% of the lift needed, so the quad was resting on the floor and slid
   forward in the first. The next three were at 97-98%, a few centimetres up at most, going by the picture. They showed that taking over and
   giving back work, not how well it holds. **Check motor speed (about 1117 eRPM in a real hover) before counting a hold.**
-- **`--assist full` adds forward/back and holds for up to 30 s (`--hold` up to 60). First flown on 2026-12-29
+- **`--assist full` adds forward/back. Holds have no time limit since the evening of 2026-12-29. First flown on 2026-12-29
   (`relay_20261229_200515`): four holds of 30 s, all ended by the time limit, the pilot giving only throttle and yaw.** The first was
   skimming the floor (94% motor speed); **the other three were real hovers.** By its own estimate it stayed within 0.10 of the distance to
   what it was looking at both ways, leaning at most 2.4 degrees, with no video gap during a hold.
@@ -71,7 +71,7 @@ power-on without a signal. Replug it and start within that minute.
   37 s (worst 0.4), more at 1 m; with gusts twice as strong it usually passes 0.35 and hands back.
 - **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
-  left/right to the hover controller for up to 10 s, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
+  left/right to the hover controller, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
   video or 0.7 s without tracking gives it back; the motors keep running. It won't start unless the video has been steady for
   2 s and the quad is nearly still. `watch` does everything except send. **First bench run,
   props off, 2026-12-29:** it took over three times and gave back after 10 s each time, motors running. It started each time
