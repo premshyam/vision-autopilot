@@ -55,6 +55,38 @@ power-on without a signal. Replug it and start within that minute.
   (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). **Changed to 1:8 the same
   day, with smoothing on:** 9 props-off arms after 9 separate power-ups, most within 3 s of the quad being ready, all with cutoffs
   `93,93` and normal throttle values. Not yet flown. Check the header after every flight until Betaflight is updated. If the quad doesn't answer a little throttle, lower the stick and disarm.
+- **First runs holding left/right: 2026-12-29** (`relay_20261229_192504`), five holds, **but not proper hovers.** In the first two the
+  motors ran at 82-83% of their hover speed, about 70% of the lift needed, so the quad was resting on the floor and slid
+  forward in the first. The next three were at 97-98%, a few centimetres up at most, going by the picture. They showed that taking over and
+  giving back work, not how well it holds. **Check motor speed (about 1117 eRPM in a real hover) before counting a hold.**
+- **`--assist full` adds forward/back. Holds have no time limit since the evening of 2026-12-29. First flown on 2026-12-29
+  (`relay_20261229_200515`): four holds of 30 s, all ended by the time limit, the pilot giving only throttle and yaw.** The first was
+  skimming the floor (94% motor speed); **the other three were real hovers.** By its own estimate it stayed within 0.10 of the distance to
+  what it was looking at both ways, leaning at most 2.4 degrees, with no video gap during a hold.
+  Before those, the video stalled for over two minutes; the recorder restarted it until it recovered. **Giving back by the switch and on
+  lost video in a hold is still untried.** It starts from the pilot's
+  average stick over the last 2 s as level, and also gives back when the pitch stick moves or when it has strayed 0.35 of the
+  distance to the wall. With the quad at rest the zoom reads almost 0 (under 0.01 per second), so the 0.8 it reported towards the
+  wall in the first left/right hold was real: it was sliding along the floor. In the simulator, at 1:8 with light gusts, it strays 0.2-0.3 of the distance at 1.5-2 m over
+  37 s (worst 0.4), more at 1 m; with gusts twice as strong it usually passes 0.35 and hands back.
+- **`--assist all` also takes the throttle. Built on 2026-12-29, not flown.** It keeps the picture from sliding up or down, around the
+  throttle the pilot was hovering with: at most 45 us of correction, plus 60 us learned. It doesn't know its height and can't land.
+  Moving the throttle by 60 us takes over, and so does drifting half the viewing distance up or down. In the three real hovers the
+  picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
+  that flight it strays 0.3 of the viewing distance in light gusts (worst 0.43) and swings at 1 m if the gains are raised.
+- **The terminal app starts the flying tools too** (`./autopilot`, group Fly). It shows a warning and asks once; nothing has to be typed.
+- **The relay shows a dashboard** (`fpv_autopilot/dashboard.py`, since 2026-12-29): who has control, both sticks with what the autopilot sends
+  drawn over them, the horizon from the quad's tilt, battery, link, video and drift. It draws in its own thread, so a frozen terminal can't
+  hold up the sticks (tested on simulated devices). The tilt comes only four times a second. `--plain` brings back the status line.
+- **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
+  The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
+  left/right to the hover controller, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
+  video or 0.7 s without tracking gives it back; the motors keep running. It won't start unless the video has been steady for
+  2 s and the quad is nearly still. `watch` does everything except send. **First bench run,
+  props off, 2026-12-29:** it took over three times and gave back after 10 s each time, motors running. It started each time
+  with 2-3 degrees of lean learned while the quad was being carried; fixed, and replaying the recording now starts from 0. **Still to try
+  on the bench: giving back by switch, by roll stick and by covering the camera.** Tilt delay at 1:8: 140 ms (was 105 at 1:4). Then
+  `watch` in flight, then `hold` 1-1.5 m from a detailed wall.
 - **Autopilot limits widened on 2026-12-29** for the dongle's 0.4 s stalls and for slower telemetry at 1:8: video 0.25 to 0.6 s,
   tracking 0.5 to 1 s, telemetry 1 to 1.5 s, stale tracking and the longest usable tilt interval 0.35 to 0.6 s. In the simulator
   the old limits cut the motors at every 0.4 s stall. The new ones hold within 0.29-0.71 m in light gusts, 1-2.5 m from the
@@ -254,6 +286,7 @@ uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
 uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
+uv run tools/relay.py /dev/cu.usbserial-0001 --fly --assist watch   # the hover controller logs what it would do
 uv run tools/shadow.py                         # what the autopilot would have done in the newest recorded run
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only
 uv run tools/flow_vs_gyro.py DVR.mp4 LOG.01.csv   # decoded blackbox CSV
@@ -270,7 +303,7 @@ groundbrain is GPL-3.0 and air75_raptor has no licence of its own; use them as r
 ```
 
 - Agents can see the devices, recordings and bench runs, and start, watch and stop tools, one at a time.
-- **They cannot arm.** The arming test asks a person to type `PROPS OFF`, so only a person can start it. Changing the
+- **They cannot arm.** The server refuses every tool that can spin the motors, so only a person can start them. Changing the
   Nomad's settings isn't offered either.
 - Tools that transmit disarmed channels have a separate call, marked as risky so that clients can ask before each use. The
   agent must also say that nobody is flying. The server can't check that, so don't auto-approve `start_radio_tool`.

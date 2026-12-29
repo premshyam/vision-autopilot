@@ -19,14 +19,14 @@ REST, ARMED, HOVER = "1500 1500 988 1500 0", "1500 1500 988 1500 1", "1550 1480 
 
 
 class Relay:
-    def __init__(self, tmp_path, *args, word):
+    def __init__(self, tmp_path, *args, word, stdout=subprocess.PIPE):
         self.nomad, self.control, self.logs = FakeNomad(), tmp_path / "control", tmp_path / "logs"
         self.put(REST)
         self.master, slave = pty.openpty()
         threading.Thread(target=drain, args=(self.master,), daemon=True).start()
         self.process = subprocess.Popen(
             [sys.executable, str(ROOT / "tests/relay_stub.py"), str(self.control), self.nomad.path, "--log-dir",
-             str(self.logs), *args], cwd=ROOT, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+             str(self.logs), *args], cwd=ROOT, stdin=slave, stdout=stdout, stderr=subprocess.STDOUT, text=True, env=os.environ | {"TERM": "xterm-256color"})
         self.slave = slave
         self.type(word.encode() + b"\n")
 
@@ -72,8 +72,8 @@ class Relay:
 def relay(tmp_path):
     made = []
 
-    def go(*args, word="FLY"):
-        made.append(Relay(tmp_path, *args, word=word))
+    def go(*args, word="", **kwargs):
+        made.append(Relay(tmp_path, *args, word=word, **kwargs))
         return made[-1]
     yield go
     for r in made:
@@ -127,15 +127,15 @@ def test_the_pilots_sticks_reach_the_quad_and_are_recorded(relay):
 
 
 def test_bench_mode_never_leaves_minimum_throttle(relay):
-    r = relay(word="PROPS OFF")
+    r = relay(word="")
     r.arm()
     r.put("1500 1500 2012 1500 1")
     time.sleep(0.5)
     assert r.nomad.armed()[-1] and max(ch[THROTTLE] for _, ch in r.nomad.frames) <= 1001
 
 
-@pytest.mark.parametrize("args,word", [((), "FLY"), (("--fly",), "PROPS OFF"), (("--fly",), "")])
-def test_the_wrong_word_transmits_nothing(relay, args, word):
+@pytest.mark.parametrize("args,word", [((), "n"), (("--fly",), "no"), (("--fly",), "q")])
+def test_cancelling_transmits_nothing(relay, args, word):
     r = relay(*args, word=word)
     assert "not confirmed" in r.process.communicate(timeout=10)[0] and not r.nomad.frames
 
@@ -158,7 +158,7 @@ def test_flying_over_bluetooth_is_refused(relay, tmp_path):
 
 
 def test_starting_with_the_arm_switch_on_does_not_arm(relay, tmp_path):
-    r = relay("--fly", word="")
+    r = relay("--fly", word="n")
     r.process.communicate(timeout=10)
     r.put(ARMED)
     master, slave = pty.openpty()
@@ -244,3 +244,12 @@ def test_recorder_stops_at_its_limit_and_survives_a_bad_disk(tmp_path):
     rec.add("x")
     rec.close()
     assert "stopped" in rec.failed
+
+
+def test_the_reset_key_does_not_disarm_a_flying_quad(relay):
+    r = relay("--fly")
+    r.hover()
+    t = time.monotonic()
+    r.type(b"r")
+    time.sleep(0.5)
+    assert all(r.nomad.armed(t))

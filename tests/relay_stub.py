@@ -1,4 +1,5 @@
 """Runs tools/relay.py for test_relay.py with a Pocket whose sticks come from a file."""
+import os
 import runpy
 import sys
 import time
@@ -22,15 +23,16 @@ class FilePocket:
         if word == "unplugged":
             self.alive = False
         elif word and word != "silent":
-            *axes, arm = word.split()
+            *axes, arm, angle = [*word.split(), "988"][:6]
             switches = tuple(ch == 10 and arm == "1" for ch in range(9, 33))
-            self.latest = pocket.Sticks(time.monotonic(), (*map(float, axes), 1500, 988, 988, 988), switches)
+            self.latest = pocket.Sticks(time.monotonic(), (*map(float, axes), 1500, float(angle), 988, 988), switches)
 
     def close(self):
         pass
 
 
 if __name__ == "__main__":
+    os.environ["PATH"] = str(CONTROL.parent)  # so that the tests don't speak
     pocket.Pocket = FilePocket
     script = str(ROOT / "tools" / "relay.py")
     sys.argv[0] = script

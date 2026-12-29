@@ -1,6 +1,6 @@
-"""Hold position against what the camera sees, by leaning left/right and forward/back. No I/O here.
+"""Hold position against what the camera sees, by leaning left/right and forward/back, and height by throttle. No I/O here.
 
-Throttle and yaw are not controlled: nothing on the quad measures height, so throttle is passed through.
+Nothing on the quad measures height. HeightHold only keeps the picture from sliding up or down; it doesn't know how high it is.
 """
 import math
 from dataclasses import dataclass
@@ -54,6 +54,43 @@ class _Axis:
     def tilt(self) -> float:
         g = self.gains
         return max(-g.max_tilt, min(g.max_tilt, self.trim - g.speed * self.speed - g.position * self.offset))
+
+
+@dataclass(frozen=True)
+class HeightGains:
+    """Microseconds of throttle per unit of view motion. Chosen in a simulation made from the flight of 2026-12-29: 0.033 m/s2
+    per microsecond, tilt data every 0.25 s, 0.27 s late. Higher gains swing at 1 m."""
+    speed: float = 60.0
+    position: float = 40.0
+    trim: float = 6.0
+    most: float = 45.0        # correction either way
+    most_trim: float = 60.0   # on top, learned: the battery sags by about 10 us a minute
+
+
+class HeightHold:
+    """Throttle that keeps the height it was started at, around the throttle the pilot was hovering with."""
+
+    def __init__(self, throttle: float, gains: HeightGains = HeightGains()):
+        self.base, self.gains = throttle, gains
+        self.offset = self.speed = self.trim = 0.0
+        self._at: float | None = None
+
+    def update(self, drift: Drift) -> None:
+        if not math.isfinite(drift.vertical):
+            return
+        g, speed = self.gains, drift.vertical / FOCAL_PX  # rising slides the picture down, which is positive
+        dt = drift.t - self._at if self._at is not None else 0.0
+        if dt < 0:
+            return
+        self._at = drift.t
+        self.offset += (speed + self.speed) / 2 * dt
+        self.speed = speed
+        if abs(g.speed * speed + g.position * self.offset) < g.most:
+            self.trim = max(-g.most_trim, min(g.most_trim, self.trim - g.trim * self.offset * dt))
+
+    def throttle(self) -> float:
+        g = self.gains
+        return self.base + self.trim + max(-g.most, min(g.most, -g.speed * self.speed - g.position * self.offset))
 
 
 class HoverController:

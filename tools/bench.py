@@ -21,6 +21,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fpv_autopilot.confirm import confirm  # noqa: E402
 from fpv_autopilot import crsf  # noqa: E402
 from fpv_autopilot.radio import RATE_HZ, RadioProcess  # noqa: E402
 from fpv_autopilot.safety import MIN, Command, Health, Limits  # noqa: E402
@@ -34,11 +35,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
     ap.add_argument("--allow-arm", action="store_true")
+    ap.add_argument("--confirmed", action="store_true", help="the terminal app has already shown the warning")
     ap.add_argument("--telemetry-s", type=float, default=1.0, help="bench only: how old quad telemetry may be")
     ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parents[1] / "out" / "bench")
     args = ap.parse_args()
-    if args.allow_arm and input("Motors will spin. Type PROPS OFF to continue: ").strip() != "PROPS OFF":
-        sys.exit("not confirmed")
+    if args.allow_arm and not args.confirmed:
+        print("MOTORS WILL SPIN. TAKE THE PROPS OFF.")
+        confirm()
     limits = Limits(tilt_us=0, yaw_us=0, throttle_us=MIN, telemetry_s=args.telemetry_s)
     args.log_dir.mkdir(parents=True, exist_ok=True)
     path = args.log_dir / "bench.jsonl"

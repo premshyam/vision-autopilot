@@ -33,6 +33,18 @@ def _nomad(*extra: str) -> Callable[[], list[str]]:
     return lambda: [devices.nomad_port() or "", *extra]
 
 
+FLYING = (
+    "Props on, in a clear room. Pocket by USB: a model with internal and external RF off, arm and ANGLE switches off.",
+    "Warm the quad up for 2-3 minutes first, then unplug its battery.",
+    "Power the quad when asked. Replug the Nomad when the video is steady.",
+    "Arm, and look at all four motors. If one isn't spinning, disarm before touching the throttle.",
+    "SPACE on the Mac or the arm switch cuts the motors: the quad drops. q ends.",
+)
+HOLDING = (
+    "Hover 1.5-2 m from something with detail, as still as you can, then turn ANGLE on. The Mac says auto.",
+    "Turn ANGLE off or push the right stick to take over. The Mac says yours.",
+)
+
 TOOLS = (
     Tool("sim", "Try it", "Hover simulator",
          "Flies a simulated quad with the real hover controller and shows how far it strays. A good first thing to run.",
@@ -60,7 +72,7 @@ TOOLS = (
          lambda: ["bench.py", *_nomad()()], needs=("nomad",), radio=TRANSMITS),
     Tool("arm", "Bench", "Arming test",
          "Arms the real quad at minimum throttle to test starting and stopping the motors. MOTORS WILL SPIN.",
-         ("TAKE THE PROPS OFF. You will be asked to type PROPS OFF.",
+         ("TAKE THE PROPS OFF.",
           "Switch the Pocket's radio off, and turn Caps Lock off.",
           "Hold the quad down, on its battery, with its USB cable unplugged.",
           "Wait for ANGL* before pressing a.", "a arms and disarms, SPACE kills, q quits.",
@@ -69,7 +81,7 @@ TOOLS = (
     Tool("relay", "Bench", "Pocket relay",
          "Passes the Pocket's sticks through the Mac and the safety gate to the quad, with throttle locked at minimum, and "
          "records them. MOTORS WILL SPIN when you arm with the Pocket.",
-         ("TAKE THE PROPS OFF. You will be asked to type PROPS OFF.",
+         ("TAKE THE PROPS OFF.",
           "Pocket by USB: use a model with internal and external RF off. By Bluetooth: start BLE Joystick first.",
           "Plug the Nomad in just before starting: after a minute without a signal it goes into Wi-Fi mode.",
           "Power the quad last. Hold it down, on its battery, with its USB cable unplugged.",
@@ -77,6 +89,18 @@ TOOLS = (
           "If the motors don't stop, unplug the battery.",
           "Afterwards, unplug the quad's battery before switching the Pocket back on."),
          lambda: ["relay.py", *_nomad()()], needs=("nomad", "pocket"), radio=ARMS),
+    Tool("fly", "Fly", "Fly by hand",
+         "You fly with the Pocket through the Mac, with full sticks and throttle. Records sticks, tilt and video. MOTORS WILL SPIN.",
+         FLYING, lambda: ["relay.py", *_nomad("--fly", "--video")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
+    Tool("hold", "Fly", "Hover hold",
+         "You take off and hover. The Pocket's ANGLE switch gives the autopilot left/right and forward/back; you keep throttle and yaw. "
+         "MOTORS WILL SPIN.",
+         (*FLYING, *HOLDING), lambda: ["relay.py", *_nomad("--fly", "--assist", "full")()], needs=("nomad", "pocket", "dongle"),
+         radio=ARMS, needs_bridge=True),
+    Tool("hover", "Fly", "Hover hold + height",
+         "As hover hold, but the autopilot also has the throttle. NEW: not flown yet. It can't land or avoid anything. MOTORS WILL SPIN.",
+         (*FLYING, *HOLDING, "Keep a hand on the throttle: moving it also takes control back, at the stick's position."),
+         lambda: ["relay.py", *_nomad("--fly", "--assist", "all")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
     Tool("report", "Analyse", "Last bench run",
          "Summarises the latest bench run: key presses, arming, faults and telemetry gaps.",
          ("The Bench runs view shows earlier ones.",), lambda: ["bench_report.py"]),

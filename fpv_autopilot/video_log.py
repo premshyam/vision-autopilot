@@ -1,9 +1,9 @@
 """Records live video in a process of its own, on the same clock as the relay's recording (time.monotonic).
 
-    python -m fpv_autopilot.video_log PATH.mkv BRIDGE_ARGS...
+    python -m fpv_autopilot.video_log [--flow] PATH.mkv BRIDGE_ARGS...
 
 PATH.times has one line per picture in the video: when it was decoded. Pictures without a signal aren't recorded. Every
-half second a line of JSON on stdout says how it is going. It stops when stdin closes, so it can't outlive the relay.
+half second a line of JSON on stdout says how it is going. With --flow there is also a line per picture with its optical flow. It stops when stdin closes, so it can't outlive the relay.
 """
 import json
 import shutil
@@ -11,24 +11,28 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import cv2
 
 from . import devices
+from .flow import FlowTracker, Motion
 from .frames import LiveVideo
 
-MAX_BYTES = 1_500_000_000  # about 10 minutes
+MAX_BYTES = 2_000_000_000  # about 7 minutes: optical flow for assisted hover stops with the recording
 MIN_FREE_BYTES = 2_000_000_000
 REPORT_S = 0.5
 STALE_S = 2.0
 STEADY_FPS = 55
 GAVE_UP = 3  # the bridge's exit code after too many stalls
 MAX_RESTARTS = 20
+GAP_S = 0.1
 SWITCH_S = 10.0  # the bridge needs a few seconds to move the dongle from USB 2 to USB 3
 
 
-def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES) -> str:
+def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min_free: int = MIN_FREE_BYTES,
+           each=lambda frame: None) -> str:
     """Record until stopped() or something ends it; returns why. Whole pictures only, so an interrupted file still opens.
     connect() starts the video. It is started again when the dongle's stream has stalled too often."""
     writer, last, count, before, reported, restarts = None, -1.0, 0, 0, time.monotonic(), 0
@@ -41,6 +45,7 @@ def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min
                 if frame:
                     last = frame.t
                     if frame.good:
+                        each(frame)
                         if not writer:
                             h, w = frame.image.shape[:2]
                             writer = cv2.VideoWriter(str(path), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"MJPG"), 60, (w, h))
@@ -76,23 +81,29 @@ def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min
 class VideoLog:
     """The relay's side: starts the process and keeps its latest report. Nothing here waits for it until close."""
 
-    def __init__(self, path: Path, *args: str, on_report=lambda report: None):
+    def __init__(self, path: Path, *args: str, on_report=lambda report: None, flow: bool = False):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self._on_report = path, on_report
         self._report: dict = {}
+        self.motions: deque[tuple[float, Motion | None]] = deque(maxlen=120)
         self._heard = time.monotonic()
         with path.with_suffix(".log").open("w") as log:
             # its own session, so Ctrl-C in the terminal reaches only the relay, which then closes this properly
             self.process = subprocess.Popen(
-                [sys.executable, "-m", "fpv_autopilot.video_log", str(path), *args], stdin=subprocess.PIPE,
+                [sys.executable, "-m", "fpv_autopilot.video_log", *["--flow"] * flow, str(path), *args], stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=log, text=True, cwd=Path(__file__).resolve().parents[1], start_new_session=True)
         self._thread = threading.Thread(target=self._read, daemon=True)
         self._thread.start()
 
     def _read(self) -> None:
         for line in self.process.stdout:
-            self._report, self._heard = json.loads(line), time.monotonic()
-            self._on_report(self._report)
+            data, self._heard = json.loads(line), time.monotonic()
+            if "flow" in data:
+                t, *values = data["flow"]
+                self.motions.append((t, Motion(*values) if values else None))
+            else:
+                self._report = data
+                self._on_report(data)
 
     def state(self) -> str:
         if why := self._report.get("ended"):
@@ -123,8 +134,25 @@ class VideoLog:
         self._thread.join(2)
 
 
+def flow_lines(report):
+    """For record's each: reports the flow from the picture before, or none after a gap, when that would be a guess."""
+    tracker, last = FlowTracker(), -1.0
+
+    def each(frame) -> None:
+        nonlocal last
+        if frame.t - last > GAP_S:
+            tracker.prev = None
+        last = frame.t
+        m = tracker.update(frame.image)
+        report({"flow": [frame.t, *([m.dx, m.dy, m.rot, m.scale, m.inliers, m.tracked] if m else [])]})
+    return each
+
+
 def main() -> None:
-    path, closed, began = Path(sys.argv[1]), threading.Event(), time.monotonic()
+    args = sys.argv[1:]
+    flow = args[0] == "--flow"
+    path, *bridge = args[flow:]
+    path, closed, began = Path(path), threading.Event(), time.monotonic()
 
     def wait_for_parent():
         sys.stdin.read()
@@ -139,7 +167,8 @@ def main() -> None:
             closed.set()
 
     threading.Thread(target=wait_for_parent, daemon=True).start()
-    report({"ended": record(path, lambda: LiveVideo(*sys.argv[2:]), closed.is_set, report)})
+    report({"ended": record(path, lambda: LiveVideo(*bridge), closed.is_set, report,
+                            each=flow_lines(report) if flow else lambda frame: None)})
 
 
 if __name__ == "__main__":
