@@ -55,7 +55,7 @@ TOOLS = (
          lambda: ["live_check.py", "--test-card", "--seconds", "10"], needs_bridge=True),
     Tool("video", "Check", "Live video",
          "Receives the quad's video for 60 seconds and reports frame rate, freezes and tracking.",
-         ("Close FPV_Snowcatcher: it needs the same dongle.", "Power the quad. It doesn't need to arm.",
+         ("Open Play RX to use its picture, or close it to use the video bridge.", "Power the quad. It doesn't need to arm.",
           "Keep air moving over it so it doesn't overheat."),
          lambda: ["live_check.py"], needs=("dongle",), needs_bridge=True),
     Tool("sticks", "Check", "Pocket sticks",

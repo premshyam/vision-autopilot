@@ -26,7 +26,7 @@ FPV_Snowcatcher is itself a Rust port of these projects, as listed in its own no
 | [PlayRX](https://github.com/scerstt/PlayRX) | Desktop receiver design |
 
 The adapter's firmware belongs to Realtek and is not covered by the GPL. It is not in this repository: `video-bridge`
-loads the copy inside an installed FPV_Snowcatcher app, or the file named by `RTL8822B_FIRMWARE`.
+loads `video-bridge/firmware/rtw8822b_fw.bin`, which you copy there from the FPV_Snowcatcher app, or the file named by `RTL8822B_FIRMWARE`.
 
 `video-bridge` also uses these Rust crates, some only on other systems:
 
