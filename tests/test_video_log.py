@@ -25,6 +25,9 @@ class Pictures:
         self.frames = list(frames)
         self.process = type("P", (), {"poll": lambda _: None if self.frames else 0, "returncode": 0})()
 
+    def close(self):
+        pass
+
     def next(self, after, timeout):
         time.sleep(0.002)
         return self.frames.pop(0) if self.frames else None
@@ -43,7 +46,7 @@ def read(path):
 
 def test_each_picture_has_its_time_and_unlocked_ones_are_left_out(tmp_path):
     path = tmp_path / "a.mkv"
-    why = record(path, Pictures(picture(i, good=i % 3 > 0) for i in range(90)), lambda: False, lambda r: None, min_free=0)
+    why = record(path, lambda: Pictures(picture(i, good=i % 3 > 0) for i in range(90)), lambda: False, lambda r: None, min_free=0)
     pictures, times = read(path)
     kept = [i for i in range(90) if i % 3]
     assert why == "the video bridge stopped"
@@ -53,12 +56,12 @@ def test_each_picture_has_its_time_and_unlocked_ones_are_left_out(tmp_path):
 
 @pytest.mark.parametrize("limits,why", [({"max_bytes": 1, "min_free": 0}, "size limit"), ({"min_free": 1 << 62}, "almost full")])
 def test_it_stops_before_filling_the_disk(tmp_path, limits, why):
-    assert why in record(tmp_path / "a.mkv", Pictures(picture(i % 100) for i in range(2000)), lambda: False, lambda r: None, **limits)
+    assert why in record(tmp_path / "a.mkv", lambda: Pictures(picture(i % 100) for i in range(2000)), lambda: False, lambda r: None, **limits)
 
 
 def test_a_bad_path_is_reported_not_raised(tmp_path):
     (tmp_path / "a.times").mkdir()
-    assert "directory" in record(tmp_path / "a.mkv", Pictures([picture(1)]), lambda: False, lambda r: None)
+    assert "directory" in record(tmp_path / "a.mkv", lambda: Pictures([picture(1)]), lambda: False, lambda r: None)
 
 
 def children(pid):
@@ -147,16 +150,29 @@ def test_a_killed_recorder_still_leaves_a_readable_video(tmp_path):
     assert "STOPPED" in log.state() and 100 < len(pictures) and abs(len(times) - len(pictures)) < 60
 
 
-def test_a_stream_that_gave_up_is_named(tmp_path):
-    live = Pictures([picture(1)])
+def gives_up(*frames):
+    live = Pictures(frames)
     live.process = type("P", (), {"poll": lambda _: None if live.frames else 3, "returncode": 3})()
-    assert "kept stalling" in record(tmp_path / "a.mkv", live, lambda: False, lambda r: None)
+    return live
+
+
+def test_recording_goes_on_in_the_same_file_after_the_stream_gave_up(tmp_path):
+    path, sources = tmp_path / "a.mkv", [gives_up(picture(1), picture(2)), gives_up(picture(60)), Pictures([picture(90)])]
+    assert record(path, lambda: sources.pop(0), lambda: False, lambda r: None, min_free=0) == "the video bridge stopped"
+    pictures, times = read(path)
+    assert times == pytest.approx([100 + i / 60 for i in (1, 2, 60, 90)], abs=1e-5) and pictures == pytest.approx([2, 4, 120, 180], abs=2)
+
+
+def test_a_stream_that_never_recovers_is_named(tmp_path):
+    starts = []
+    why = record(tmp_path / "a.mkv", lambda: starts.append(1) or gives_up(picture(len(starts))), lambda: False, lambda r: None, min_free=0)
+    assert "kept stalling" in why and len(starts) == 21
 
 
 @pytest.mark.parametrize("exits,shown", [("sys.exit(3)", "kept stalling"), ("sys.exit(1)", "bridge stopped")])
 def test_without_steady_video_the_radio_never_starts(relay, tmp_path, monkeypatch, exits, shown):  # noqa: F811
     bridge = tmp_path / "bridge"
-    bridge.write_text(f"#!{sys.executable}\nimport sys, time\ntime.sleep(1)\n{exits}\n")
+    bridge.write_text(f"#!{sys.executable}\nimport sys, time\ntime.sleep(0.1)\n{exits}\n")
     bridge.chmod(0o755)
     monkeypatch.setenv("VIDEO_BRIDGE", str(bridge))
     r = relay("--fly", "--video", "test-card")
