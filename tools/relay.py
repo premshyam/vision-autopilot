@@ -16,6 +16,7 @@ with --video power the quad first, and replug the Nomad when asked.
 With --assist (it includes --video) the Pocket's ANGLE switch asks the hover controller to hold left/right. You keep throttle,
 yaw and forward/back. Flip the switch or move the roll stick to take it back. Lost video, lost tracking or 10 s also give
 it back; then the switch has to go off and on again. The Mac says "auto" and "yours".
+The throttle has to be above 1150 for it to take over.
 """
 import argparse
 import os
