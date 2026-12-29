@@ -59,7 +59,8 @@ class Assist:
     def _took(self, drift: Drift | None) -> None:
         if drift:
             self.drift = drift
-            self._controller.update(drift)
+            if self.active:
+                self._controller.update(drift)
 
     def _obstacle(self, now: float, pilot: Command, armed: bool) -> str | None:
         """Why the controller can't have left/right now, whether or not it already does."""
@@ -92,7 +93,8 @@ class Assist:
             elif abs(pilot.roll) > t.stick_us:
                 why = "centre the roll stick"
             else:
-                self._controller.reset()
+                # a new one: it must not have learned a lean from the pilot's own flying
+                self._controller = HoverController()
                 self._since, self._stick = now, pilot.roll
         elif switch and not self._ready:
             why = self.why

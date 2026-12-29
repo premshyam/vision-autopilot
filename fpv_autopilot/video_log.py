@@ -20,7 +20,7 @@ from . import devices
 from .flow import FlowTracker, Motion
 from .frames import LiveVideo
 
-MAX_BYTES = 1_500_000_000  # about 10 minutes
+MAX_BYTES = 2_000_000_000  # about 7 minutes: optical flow for assisted hover stops with the recording
 MIN_FREE_BYTES = 2_000_000_000
 REPORT_S = 0.5
 STALE_S = 2.0

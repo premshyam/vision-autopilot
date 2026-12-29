@@ -80,6 +80,15 @@ def test_after_a_hand_back_the_switch_must_go_off_and_on():
     assert f.go(0.1, switch=True).active
 
 
+def test_what_happened_before_the_switch_does_not_make_it_lean():
+    """On the bench it took over with 3 degrees of lean, learned while the quad was being carried about."""
+    f = Flight(drift=-80)
+    f.go(20)
+    f.go(3, drift=0)
+    f.go(0.5, switch=True)
+    assert f.assist.active and abs(f.sent.roll) < 1
+
+
 @pytest.mark.parametrize("change,why", [
     ({"pilot": replace(HOVER, roll=70)}, "centre the roll stick"),
     ({"drift": -60.0}, "moving too fast"),

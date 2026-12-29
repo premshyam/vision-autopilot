@@ -244,3 +244,12 @@ def test_recorder_stops_at_its_limit_and_survives_a_bad_disk(tmp_path):
     rec.add("x")
     rec.close()
     assert "stopped" in rec.failed
+
+
+def test_the_reset_key_does_not_disarm_a_flying_quad(relay):
+    r = relay("--fly")
+    r.hover()
+    t = time.monotonic()
+    r.type(b"r")
+    time.sleep(0.5)
+    assert all(r.nomad.armed(t))

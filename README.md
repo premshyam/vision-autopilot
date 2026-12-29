@@ -59,8 +59,11 @@ power-on without a signal. Replug it and start within that minute.
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
   left/right to the hover controller for up to 10 s, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
   video or 0.7 s without tracking gives it back; the motors keep running. It won't start unless the video has been steady for
-  2 s and the quad is nearly still. `watch` does everything except send. Order: `watch` props off, `hold` props off (switch,
-  stick, video loss), `watch` in flight to measure `attitude_lag` at 1:8, then `hold` 1-1.5 m from a detailed wall.
+  2 s and the quad is nearly still. `watch` does everything except send. **First bench run,
+  props off, 2026-12-29:** it took over three times and gave back after 10 s each time, motors running. It started each time
+  with 2-3 degrees of lean learned while the quad was being carried; fixed, and replaying the recording now starts from 0. **Still to try
+  on the bench: giving back by switch, by roll stick and by covering the camera.** Tilt delay at 1:8: 140 ms (was 105 at 1:4). Then
+  `watch` in flight, then `hold` 1-1.5 m from a detailed wall.
 - **Autopilot limits widened on 2026-12-29** for the dongle's 0.4 s stalls and for slower telemetry at 1:8: video 0.25 to 0.6 s,
   tracking 0.5 to 1 s, telemetry 1 to 1.5 s, stale tracking and the longest usable tilt interval 0.35 to 0.6 s. In the simulator
   the old limits cut the motors at every 0.4 s stall. The new ones hold within 0.29-0.71 m in light gusts, 1-2.5 m from the

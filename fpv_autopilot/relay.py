@@ -114,7 +114,9 @@ def fly(pocket, radio, recorder: Recorder, read_key=lambda: "", show=lambda stat
             recorder.add("key", key=key)
             if key == "q":
                 return finish("q pressed")
-            if key == "r":
+            if key == "r" and status and status.armed:
+                recorder.add("ignored", key=key)  # a reset disarms, which would drop a flying quad
+            elif key == "r":
                 radio.reset()
             else:
                 radio.kill()
