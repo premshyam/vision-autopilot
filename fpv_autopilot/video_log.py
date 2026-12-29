@@ -1,6 +1,7 @@
 """Records live video in a process of its own, on the same clock as the relay's recording (time.monotonic).
 
     python -m fpv_autopilot.video_log [--flow] PATH.mkv BRIDGE_ARGS...
+    python -m fpv_autopilot.video_log [--flow] PATH.mkv playrx SLOT
 
 PATH.times has one line per picture in the video: when it was decoded. Pictures without a signal aren't recorded. Every
 half second a line of JSON on stdout says how it is going. With --flow there is also a line per picture with its optical flow. It stops when stdin closes, so it can't outlive the relay.
@@ -18,7 +19,7 @@ import cv2
 
 from . import devices
 from .flow import FlowTracker, Motion
-from .frames import LiveVideo
+from .frames import LiveVideo, PlayRX
 
 MAX_BYTES = 2_000_000_000  # about 7 minutes: optical flow for assisted hover stops with the recording
 MIN_FREE_BYTES = 2_000_000_000
@@ -51,7 +52,9 @@ def record(path: Path, connect, stopped, report, max_bytes: int = MAX_BYTES, min
                             writer = cv2.VideoWriter(str(path), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"MJPG"), 60, (w, h))
                             if not writer.isOpened():
                                 return "could not create the video file"
-                        writer.write(frame.image)
+                            size = w, h
+                        # the picture is taller while the camera has no power, and other sizes would be left out
+                        writer.write(frame.image if frame.image.shape[1::-1] == size else cv2.resize(frame.image, size))
                         times.write(f"{frame.t:.6f}\n")
                         count += 1
                 elif live.process.poll() is not None:
@@ -166,8 +169,11 @@ def main() -> None:
         except BrokenPipeError:
             closed.set()
 
+    def connect():
+        return PlayRX(int(bridge[1])) if bridge[0] == "playrx" else LiveVideo(*bridge)
+
     threading.Thread(target=wait_for_parent, daemon=True).start()
-    report({"ended": record(path, lambda: LiveVideo(*bridge), closed.is_set, report,
+    report({"ended": record(path, connect, closed.is_set, report,
                             each=flow_lines(report) if flow else lambda frame: None)})
 
 
