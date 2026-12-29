@@ -55,7 +55,12 @@ power-on without a signal. Replug it and start within that minute.
   (`rc_smoothing_active_cutoffs_ff_sp_thr:0,0`). **Changed to 1:8 the same
   day, with smoothing on:** 9 props-off arms after 9 separate power-ups, most within 3 s of the quad being ready, all with cutoffs
   `93,93` and normal throttle values. Not yet flown. Check the header after every flight until Betaflight is updated. If the quad doesn't answer a little throttle, lower the stick and disarm.
-- **First hover test is built, not tried on the quad** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
+- **First flight with the autopilot holding left/right: 2026-12-29** (`relay_20261229_192504`). Five holds, 38 s in all: three ran the full
+  10 s, two ended when the pilot moved the roll stick. By its own estimate the quad stayed within 0.09 of the distance to the wall
+  (about 0.1 m at 1-1.5 m), with the pilot's roll stick still and corrections of at most 44 us. That estimate comes from the
+  same camera the controller uses, so it is not an independent measurement. No video stall happened during a hold. **Not tried yet:**
+  taking it back with the switch, and losing the video in a hold.
+- **How the hover test works** (`tools/relay.py PORT --fly --assist watch` or `hold`, `fpv_autopilot/assist.py`).
   The pilot takes off and keeps throttle, yaw and forward/back. The Pocket's ANGLE switch (channel 6, checked over USB) lends
   left/right to the hover controller for up to 10 s, with at most 6 degrees of lean. Flipping it, moving the roll stick, 0.25 s without
   video or 0.7 s without tracking gives it back; the motors keep running. It won't start unless the video has been steady for
