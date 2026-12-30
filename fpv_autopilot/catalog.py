@@ -98,7 +98,7 @@ TOOLS = (
          (*FLYING, *HOLDING), lambda: ["relay.py", *_nomad("--fly", "--assist", "full")()], needs=("nomad", "pocket", "dongle"),
          radio=ARMS, needs_bridge=True),
     Tool("hover", "Fly", "Hover hold + height",
-         "As hover hold, but the autopilot also has the throttle. NEW: not flown yet. It can't land or avoid anything. MOTORS WILL SPIN.",
+         "As hover hold, but the autopilot also has the throttle. First flown on 2026-12-30. It can't land or avoid anything. MOTORS WILL SPIN.",
          (*FLYING, *HOLDING, "Keep a hand on the throttle: moving it also takes control back, at the stick's position."),
          lambda: ["relay.py", *_nomad("--fly", "--assist", "all")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
     Tool("report", "Analyse", "Last bench run",

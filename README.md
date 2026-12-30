@@ -69,7 +69,14 @@ power-on without a signal. Replug it and start within that minute.
   distance to the wall. With the quad at rest the zoom reads almost 0 (under 0.01 per second), so the 0.8 it reported towards the
   wall in the first left/right hold was real: it was sliding along the floor. In the simulator, at 1:8 with light gusts, it strays 0.2-0.3 of the distance at 1.5-2 m over
   37 s (worst 0.4), more at 1 m; with gusts twice as strong it usually passes 0.35 and hands back.
-- **`--assist all` also takes the throttle. Built on 2026-12-29, not flown.** It keeps the picture from sliding up or down, around the
+- **First flight with the autopilot on throttle too: 2026-12-30** (`relay_20261230_133953`, `--assist all`, Play RX's picture). Holds of 138 and
+  115 s, both ended by the pilot moving a stick. Motor speed was that of a real hover (1120 eRPM). By its own estimate it stayed within
+  0.21 sideways, 0.10 forward and 0.15 up or down in the first, and 0.12, 0.09 and 0.07 in the second. It raised the throttle by itself as the
+  battery sagged. Slight slow bobbing at about 0.4 Hz, 0.01-0.02 g. No video gap over 0.11 s in a hold.
+- **DON'T TRUST MOTOR 2 (front right) YET.** Counting 115 arms on 2026-12-29 and 30, it failed or was slow to start in 29; the others 5 together.
+  It also cut out once while running. Reflashing the speed controllers and raising their minimum startup power on 2026-12-30 didn't cure it: it
+  failed in one of the next three arms. A worn motor plug is the main suspect.
+- **`--assist all` also takes the throttle. Built on 2026-12-29.** It keeps the picture from sliding up or down, around the
   throttle the pilot was hovering with: at most 45 us of correction, plus 60 us learned. It doesn't know its height and can't land.
   Moving the throttle by 60 us takes over, and so does drifting half the viewing distance up or down. In the three real hovers the
   picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
