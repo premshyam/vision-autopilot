@@ -69,7 +69,14 @@ power-on without a signal. Replug it and start within that minute.
   distance to the wall. With the quad at rest the zoom reads almost 0 (under 0.01 per second), so the 0.8 it reported towards the
   wall in the first left/right hold was real: it was sliding along the floor. In the simulator, at 1:8 with light gusts, it strays 0.2-0.3 of the distance at 1.5-2 m over
   37 s (worst 0.4), more at 1 m; with gusts twice as strong it usually passes 0.35 and hands back.
-- **`--assist all` also takes the throttle. Built on 2026-12-29, not flown.** It keeps the picture from sliding up or down, around the
+- **First flight with the autopilot on throttle too: 2026-12-30** (`relay_20261230_133953`, `--assist all`, Play RX's picture). Holds of 138 and
+  115 s, both ended by the pilot moving a stick. Motor speed was that of a real hover (1120 eRPM). By its own estimate it stayed within
+  0.21 sideways, 0.10 forward and 0.15 up or down in the first, and 0.12, 0.09 and 0.07 in the second. It raised the throttle by itself as the
+  battery sagged. Slight slow bobbing at about 0.4 Hz, 0.01-0.02 g. No video gap over 0.11 s in a hold.
+- **DON'T TRUST MOTOR 2 (front right) YET.** Counting 115 arms on 2026-12-29 and 30, it failed or was slow to start in 29; the others 5 together.
+  It also cut out once while running. Reflashing the speed controllers and raising their minimum startup power on 2026-12-30 didn't cure it: it
+  failed in one of the next three arms. A worn motor plug is the main suspect.
+- **`--assist all` also takes the throttle. Built on 2026-12-29.** It keeps the picture from sliding up or down, around the
   throttle the pilot was hovering with: at most 45 us of correction, plus 60 us learned. It doesn't know its height and can't land.
   Moving the throttle by 60 us takes over, and so does drifting half the viewing distance up or down. In the three real hovers the
   picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
@@ -79,12 +86,15 @@ power-on without a signal. Replug it and start within that minute.
   140 with the bridge; not changed. All four motors started in 21 of 21 arms, within 0.08 s, but the earlier failed starts are unexplained.
   Turning ANGLE off gave control back at once. **Covering the lens with a hand didn't:** the autopilot tracked the hand for 2.7 s and asked for up
   to its full 6 degrees before giving back. Giving back when under 57% of the tracked points move together over 0.33 s wasn't enough:
-  repeated five times, it still took 1.7-3.8 s and up to the full lean. It now also gives back when three pictures in a row look less than
-  65% like the one 0.5 s before (`Likeness`). Replayed on both recordings that is about 0.1-0.7 s after the hand appears, with little lean
-  asked for; in the hovers so far the lowest was 67%. Turning quickly during a hold can also trigger it. **Repeat this on the bench.**
+  repeated five times, it still took 1.7-3.8 s and up to the full lean. A check for a sudden change of picture
+  cut that to about 0.2 s on the bench, but quick climbs set it off in flight, so it was taken out again (2026-12-30, the pilot's choice). **A covered lens
+  therefore takes 2-4 s to give back, with up to the full 6 degrees of lean asked for.** Lost video still gives back after 0.25 s.
+- **First flight holding with Play RX's picture: 2026-12-30** (`relay_20261230_102907`, `--assist full`, in a kitchen). Holds of 68, 7 and 29 s. By its
+  own estimate it stayed within 0.08 sideways and 0.18 forward. **Turning ANGLE off in the air worked.** The other two holds were ended by
+  that check, since removed. The pilot had the throttle, and height moved by 0.7-1.0 of the distance; `--assist all` gives back at 0.5.
 - **The Play RX app can supply the video** ([scerstt/PlayRX](https://github.com/scerstt/PlayRX), since 2026-12-29). If it is running, `relay.py` and
   `live_check.py` take its Motion JPEG feed (`http://localhost:8090/feed/1.mjpg`) instead of starting the video bridge. The feed has no
-  times, so pictures are dated on arrival. **Not flown.** Its framing matches the
+  times, so pictures are dated on arrival. **Flown on 2026-12-30.** Its framing matches the
   bridge's within 2 pixels. **App Nap has to be off for it:** in the background macOS dropped it
   to priority 4, and it went from 50 pictures a second with no gap over 22 ms to 15 or none, with hundreds of receiver restarts. The relay
   refuses to use it until `defaults write io.github.playrx.playrx NSAppSleepDisabled -bool YES` has been run. The bridge's own stalls are not explained by this.

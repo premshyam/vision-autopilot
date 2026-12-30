@@ -12,7 +12,6 @@ from test_live_video import built
 from test_radio import assert_cut
 from test_relay import HOVER, REST, relay  # noqa: F401
 
-from fpv_autopilot.flow import Likeness
 from fpv_autopilot.frames import Frame
 from fpv_autopilot.safety import ARM
 from fpv_autopilot.video_log import VideoLog, record
@@ -179,17 +178,3 @@ def test_without_steady_video_the_radio_never_starts(relay, tmp_path, monkeypatc
     r = relay("--fly", "--video", "test-card")
     out = r.process.communicate(timeout=20)[0]
     assert "no steady video" in out and shown in out and not r.nomad.frames
-
-
-def test_likeness_notices_a_hand_but_not_light_or_a_slow_drift():
-    room = cv2.GaussianBlur(np.random.default_rng(3).integers(0, 255, (480, 900, 3), np.uint8), (0, 0), 40)
-    room = cv2.normalize(room, None, 0, 200, cv2.NORM_MINMAX)
-    hand = np.full((480, 720, 3), 120, np.uint8)
-    hand[200:, 300:] = 160
-    likeness, t = Likeness(), 0.0
-    for i in range(90):
-        t += 1 / 60
-        assert likeness.update(t, cv2.convertScaleAbs(room[:, i:i + 720], alpha=1 - i / 300)) > 0.8
-    assert likeness.update(t + 1 / 60, hand) < 0.5
-    likeness.reset()
-    assert likeness.update(t + 2 / 60, hand) > 0.99
