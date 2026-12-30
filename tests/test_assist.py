@@ -84,18 +84,6 @@ def test_a_covered_lens_gives_back_though_something_is_still_tracked():
     assert not f.go(3).active and f.go(1, switch=False) and f.go(1, switch=True).active
 
 
-def test_a_picture_that_suddenly_changes_gives_back_however_well_it_is_tracked():
-    f = Flight(drift=0.0).holding()
-    for i in range(3):
-        assert f.assist.active
-        f.t += 1 / 60
-        f.assist.motion(f.t, Motion(0, 0, 0, 1, 90, 90, alike=0.4))
-        f.assist.step(f.t, replace(f.pilot, t=f.t), True, True)
-    assert f.assist.why == "picture changed suddenly"
-    f.go(0.5, switch=False)
-    assert f.go(0.1, switch=True).why == "video not steady yet"
-
-
 def test_a_few_bad_pictures_do_not_end_a_hold():
     f = Flight(drift=0.0).holding()
     for i in range(120):
@@ -279,10 +267,7 @@ BRIDGE = """#!{python}
 import struct, sys, threading, time, os
 import numpy as np
 threading.Thread(target=lambda: (sys.stdin.buffer.read(), os._exit(0)), daemon=True).start()
-rng = np.random.default_rng(0)
-# small tiles to track, on big light and dark areas like a real room's
-scene = np.kron(rng.integers(0, 90, (20, 60, 4), np.uint8), np.ones((24, 24, 1), np.uint8))
-scene += np.kron(rng.choice([0, 160], (6, 6, 1)).astype(np.uint8), np.ones((80, 240, 4), np.uint8))
+scene = np.kron(np.random.default_rng(0).integers(0, 255, (20, 60, 4), np.uint8), np.ones((24, 24, 1), np.uint8))
 n, start = 0, time.monotonic()
 while True:
     if not os.path.exists({stall!r}):

@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 
 from . import devices
-from .flow import FlowTracker, Likeness, Motion
+from .flow import FlowTracker, Motion
 from .frames import LiveVideo, PlayRX
 
 MAX_BYTES = 2_000_000_000  # about 7 minutes: optical flow for assisted hover stops with the recording
@@ -139,16 +139,15 @@ class VideoLog:
 
 def flow_lines(report):
     """For record's each: reports the flow from the picture before, or none after a gap, when that would be a guess."""
-    tracker, likeness, last = FlowTracker(), Likeness(), -1.0
+    tracker, last = FlowTracker(), -1.0
 
     def each(frame) -> None:
         nonlocal last
         if frame.t - last > GAP_S:
             tracker.prev = None
-            likeness.reset()
         last = frame.t
-        m, alike = tracker.update(frame.image), likeness.update(frame.t, frame.image)
-        report({"flow": [frame.t, *([m.dx, m.dy, m.rot, m.scale, m.inliers, m.tracked, round(alike, 3)] if m else [])]})
+        m = tracker.update(frame.image)
+        report({"flow": [frame.t, *([m.dx, m.dy, m.rot, m.scale, m.inliers, m.tracked] if m else [])]})
     return each
 
 

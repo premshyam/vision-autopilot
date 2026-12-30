@@ -22,8 +22,6 @@ class Terms:
     tracking_s: float = 0.7   # tilt data comes every 0.25 s and is 0.1 s old
     agree: float = 0.57       # share of tracked points that move together, averaged over agree_s. 0.61 or more in flight; about
     agree_s: float = 0.33     # 0.5 with a hand over the lens, which was once taken for real movement for 2.7 s
-    alike: float = 0.65       # likeness to the picture 0.5 s before. 0.67 or more in every hover; a hand over the lens is below
-    unlike_n: int = 3         # pictures in a row
     steady_s: float = 2.0     # video without a gap before it may start
     speed: float = 0.4        # sideways speed / distance to the wall, per second
     closing: float = 0.2      # the same towards or away from the wall
@@ -53,7 +51,6 @@ class Assist:
         self._sticks: deque[tuple[float, float, float, float]] = deque()
         self._video: deque[float] = deque(maxlen=2)
         self._agree: deque[tuple[float, float]] = deque()
-        self._unlike = 0
         self._steady: float | None = None
         self._heard: float | None = None
 
@@ -64,9 +61,6 @@ class Assist:
         if motion is not None or not self._video:
             self._video.append(t)
         if motion is not None:
-            self._unlike = self._unlike + 1 if motion.alike < self.terms.alike else 0
-            if self._unlike >= self.terms.unlike_n:
-                self._steady = t
             self._agree.append((t, motion.inliers / motion.tracked))
             while t - self._agree[0][0] > self.terms.agree_s:
                 self._agree.popleft()
@@ -97,8 +91,6 @@ class Assist:
             return "tracking lost"
         if sum(share for _, share in self._agree) < t.agree * len(self._agree):
             return "picture unclear"
-        if self._unlike >= t.unlike_n:
-            return "picture changed suddenly"
         return None
 
     def step(self, now: float, pilot: Command, switch: bool, armed: bool) -> Command:

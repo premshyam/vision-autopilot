@@ -1,5 +1,4 @@
 """Sparse optical flow on analog FPV frames, reduced to one global image motion per frame."""
-from collections import deque
 from dataclasses import dataclass
 
 import cv2
@@ -32,32 +31,6 @@ class Motion:
     scale: float
     inliers: int
     tracked: int
-    alike: float = 1.0  # how much the picture looks like the one LOOK_BACK_S earlier; 1 is the same, 0 nothing in common
-
-
-LOOK_BACK_S = 0.5
-SMALL = (45, 30)
-
-
-class Likeness:
-    """Compares each picture with the one LOOK_BACK_S earlier. Brightness and contrast don't matter."""
-
-    def __init__(self):
-        self._seen: deque[tuple[float, np.ndarray]] = deque()
-        self._mask = cv2.resize(static_mask(), SMALL, interpolation=cv2.INTER_AREA) > 200
-
-    def update(self, t: float, frame: np.ndarray) -> float:
-        small = cv2.cvtColor(cv2.resize(frame, SMALL, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)[self._mask].astype(np.float32)
-        small -= small.mean()
-        self._seen.append((t, small))
-        while len(self._seen) > 2 and t - self._seen[1][0] >= LOOK_BACK_S:
-            self._seen.popleft()
-        old = self._seen[0][1]
-        size = float(np.sqrt((small @ small) * (old @ old)))
-        return float(small @ old) / size if size > 0 else 0.0
-
-    def reset(self) -> None:
-        self._seen.clear()
 
 
 class FlowTracker:
