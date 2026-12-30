@@ -42,7 +42,7 @@ FLYING = (
 )
 HOLDING = (
     "Hover 1.5-2 m from something with detail, as still as you can, then turn ANGLE on. The Mac says auto.",
-    "Turn ANGLE off or push the right stick to take over. The Mac says yours.",
+    "Turn ANGLE off or push the right stick to take over. The Mac says yours. The yaw stick still turns the quad during a hold.",
 )
 
 TOOLS = (
@@ -93,7 +93,7 @@ TOOLS = (
          "You fly with the Pocket through the Mac, with full sticks and throttle. Records sticks, tilt and video. MOTORS WILL SPIN.",
          FLYING, lambda: ["relay.py", *_nomad("--fly", "--video")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
     Tool("hold", "Fly", "Hover hold",
-         "You take off and hover. The Pocket's ANGLE switch gives the autopilot left/right and forward/back; you keep throttle and yaw. "
+         "You take off and hover. The Pocket's ANGLE switch gives the autopilot left/right, forward/back and heading; you keep the throttle. "
          "MOTORS WILL SPIN.",
          (*FLYING, *HOLDING), lambda: ["relay.py", *_nomad("--fly", "--assist", "full")()], needs=("nomad", "pocket", "dongle"),
          radio=ARMS, needs_bridge=True),

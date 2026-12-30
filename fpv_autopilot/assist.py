@@ -1,13 +1,14 @@
 """Assisted hover: the pilot flies, and a switch lends left/right, or that and forward/back, to the hover controller. No I/O.
 
-The pilot always has yaw, and throttle unless that is lent too. Anything unusual gives the rest back too, rather than cutting the motors, because
+With heading hold it also keeps the quad from turning, and the yaw stick still turns it. The pilot has throttle unless that is lent too. Anything unusual gives the rest back too, rather than cutting the motors, because
 the pilot is flying and can see the quad. After that the switch has to go off and on again.
 """
+import math
 from collections import deque
 from dataclasses import dataclass, replace
 
 from .flow import Motion
-from .hover import FOCAL_PX, Gains, HeightHold, HoverController, tilt_for_stick
+from .hover import FOCAL_PX, Gains, HeadingHold, HeightHold, HoverController, tilt_for_stick
 from .motion import ATTITUDE_LAG, Drift, MotionEstimator
 from .safety import Command
 
@@ -28,24 +29,30 @@ class Terms:
     strayed: float = 0.35     # how far from where it started, / distance to the wall
     climbed: float = 0.5      # the same up or down
     stick_us: float = 60.0    # stick movement that takes control back; letting go of the stick doesn't
+    turn_us: float = 20.0     # yaw stick beyond this turns the quad. It rests within 3, and that alone turned it 0.3 degrees a second
+    settle_s: float = 0.8     # after a turn, before the new heading is held
     level_s: float = 2.0      # the pilot's average stick over this long is taken as level
     flying_us: float = 1150.0
 
 
 class Assist:
     def __init__(self, act: bool, terms: Terms = Terms(), attitude_lag: float = ATTITUDE_LAG, forward: bool = False,
-                 height: bool = False):
+                 height: bool = False, heading: bool = False):
         """act=False only watches: it works out and reports the same commands, but the pilot's sticks are always sent.
-        forward=True takes forward/back as well as left/right, and height=True takes throttle too."""
-        self.act, self.terms, self.forward, self.height = act, terms, forward, height
+        forward=True takes forward/back as well as left/right, height=True takes throttle too, and heading=True
+        holds the heading whenever the yaw stick is centred."""
+        self.act, self.terms, self.forward, self.height, self.heading = act, terms, forward, height, heading
         self.active = False
         self.why = "switch was already on"  # why the pilot has control
         self.throttle: float | None = None
+        self.yaw: float | None = None  # None while the pilot turns it
         self.roll = self.pitch = 0.0  # what the controller wants, in microseconds from centre
         self.drift: Drift | None = None
         self._estimator = MotionEstimator(attitude_lag=attitude_lag)
         self._controller = HoverController(forward=forward)
         self._height = HeightHold(0.0)
+        self._heading = HeadingHold()
+        self._turned = -math.inf
         self._ready = False      # the switch has been seen off since the last hand-back
         self._start = (0.0, 0.0, 0.0)
         self._sticks: deque[tuple[float, float, float, float]] = deque()
@@ -69,6 +76,7 @@ class Assist:
     def attitude(self, heard: float | None, values: dict | None) -> None:
         if values and heard is not None and heard != self._heard:
             self._heard = heard
+            self._heading.update(heard, values["yaw"])
             self._took(self._estimator.add_attitude(heard, values["roll"], values["pitch"], values["yaw"]))
 
     def _took(self, drift: Drift | None) -> None:
@@ -128,22 +136,36 @@ class Assist:
                 if self.forward:
                     self._controller.right.trim, self._controller.forward.trim = self._level()
                 self._height = HeightHold(self._mean(3))
+                self._heading.target = None
                 self._start = pilot.roll, pilot.pitch, pilot.throttle
         elif switch and not self._ready:
             why = self.why
         if switch and why:
             self._ready = False
         self.active, self.why = not why, why or ""
-        self.roll, self.pitch, self.throttle = 0.0, 0.0, None
+        self.roll, self.pitch, self.throttle, self.yaw = 0.0, 0.0, None, None
         if self.active:
             if self.height:
                 self.throttle = max(t.flying_us, self._height.throttle())
+            if self.heading:
+                self.yaw = self._turn(now, pilot.yaw)
             wanted = self._controller.command(now, pilot.throttle)
             self.roll, self.pitch = wanted.roll, wanted.pitch
             if self.act:
                 return replace(pilot, roll=self.roll, pitch=self.pitch if self.forward else pilot.pitch,
-                               throttle=self.throttle if self.height else pilot.throttle)
+                               throttle=self.throttle if self.height else pilot.throttle,
+                               yaw=pilot.yaw if self.yaw is None else self.yaw)
         return pilot
+
+    def _turn(self, now: float, stick: float) -> float | None:
+        """The yaw stick that holds the heading, or None while the pilot is turning."""
+        if abs(stick) > self.terms.turn_us:
+            self._turned = now
+            return None
+        if now - self._turned < self.terms.settle_s:
+            self._heading.target = None
+            return 0.0
+        return self._heading.yaw(now)
 
     @property
     def strayed(self) -> tuple[tuple[str, float, float], ...]:

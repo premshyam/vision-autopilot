@@ -17,7 +17,8 @@ video never cuts the motors: you are the one watching the quad. The video has to
 with --video power the quad first, and replug the Nomad when asked.
 
 With --assist (it includes --video) the Pocket's ANGLE switch asks the hover controller to hold position. You always keep
-yaw, throttle unless it is all, and forward/back too with hold. Flip the switch or move a stick it controls to take it back. Lost video,
+throttle unless it is all, and forward/back and yaw too with hold. With full and all it holds the heading, and the yaw
+stick still turns the quad without ending the hold. Flip the switch or move a stick it controls to take it back. Lost video,
 lost tracking or straying too far also give it back. There is no time limit.
 After a hand-back the switch has to go off and on again. The Mac says "auto" and "yours".
 The throttle has to be above 1150 for it to take over.
@@ -102,7 +103,8 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
     recorder = Recorder(path)
     if video:
         reports.append(lambda report: recorder.add("video", **report))
-    assist = Assist(act=args.assist != "watch", forward=args.assist in ("full", "all"), height=args.assist == "all") if args.assist else None
+    assist = Assist(act=args.assist != "watch", forward=args.assist in ("full", "all"), height=args.assist == "all",
+                    heading=args.assist in ("full", "all")) if args.assist else None
     recorder.add("start", wall=time.time(), assist=args.assist, fly=args.fly, bluetooth=pocket.wireless, limits=asdict(limits))
     shown, began, armed_at, dashboard = 0.0, time.monotonic(), None, None
 
@@ -121,7 +123,7 @@ def relay(args, path: Path, video: VideoLog | None = None, reports: list | None 
 
     def view(now, status, sticks):
         auto = assist and Auto(assist.active, assist.act, assist.why, assist.roll, assist.pitch if assist.forward else None,
-                               assist.throttle, assist.strayed)
+                               assist.throttle, assist.strayed, assist.yaw)
         silent = "NOMAD SILENT: it may be in Wi-Fi mode. Replug it and restart within a minute"
         return View(now, began, status, sticks, armed_at, auto, video.state() if video else None,
                     (silent,) * (not status.telemetry and now - began > 5) + (recorder.failed,) * bool(recorder.failed))

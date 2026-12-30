@@ -73,6 +73,9 @@ power-on without a signal. Replug it and start within that minute.
   115 s, both ended by the pilot moving a stick. Motor speed was that of a real hover (1120 eRPM). By its own estimate it stayed within
   0.21 sideways, 0.10 forward and 0.15 up or down in the first, and 0.12, 0.09 and 0.07 in the second. It raised the throttle by itself as the
   battery sagged. Slight slow bobbing at about 0.4 Hz, 0.01-0.02 g. No video gap over 0.11 s in a hold.
+- **`--assist full` and `all` also hold the heading. Built on 2026-12-30, not flown.** In both long holds the quad turned 42-45 degrees, about a third of
+  a degree a second, because the Pocket's yaw stick rests 1.7 us off centre and Betaflight has no yaw deadband. The quad's heading and the
+  picture agreed on the turn. The autopilot now sends its own yaw, at most 40 us. The yaw stick still turns the quad without ending the hold.
 - **DON'T TRUST MOTOR 2 (front right) YET.** Counting 115 arms on 2026-12-29 and 30, it failed or was slow to start in 29; the others 5 together.
   It also cut out once while running. Reflashing the speed controllers and raising their minimum startup power on 2026-12-30 didn't cure it: it
   failed in one of the next three arms. A worn motor plug is the main suspect.

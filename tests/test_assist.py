@@ -11,8 +11,8 @@ from test_relay import relay  # noqa: F401
 
 from fpv_autopilot.assist import Assist, Terms
 from fpv_autopilot.flow import Motion
-from fpv_autopilot.hover import FOCAL_PX, Gains, HeightHold, HoverController, stick_for_tilt
-from fpv_autopilot.motion import Drift
+from fpv_autopilot.hover import FOCAL_PX, Gains, HeadingHold, HeightHold, HoverController, stick_for_tilt
+from fpv_autopilot.motion import ROTATION_GAIN, Drift
 from fpv_autopilot.safety import ANGLE, ARM, THROTTLE, Command
 from fpv_autopilot.sim import World, run
 
@@ -188,6 +188,45 @@ def test_what_it_reports_as_up_is_a_climb():
     assert [name for name, *_ in Flight().holding().assist.strayed] == ["right"]
 
 
+def turning(bias=1.7, seconds=60, turn=None, act=True):
+    """Fly the measured yaw response with heading hold: 0.17 degrees per second per microsecond, all of it 0.35 s late."""
+    assist, t, heading, sent, late, seen = Assist(act, heading=True, attitude_lag=0.0), 0.0, 170.0, 0.0, [0.0] * 21, []
+    for n in range(round(seconds * 60)):
+        t += 1 / 60
+        stick = 100.0 if turn and turn[0] < t < turn[1] else bias
+        turned = 0.17 * late[0] / 60
+        heading += turned
+        late = [*late[1:], sent]
+        assist.motion(t, Motion(*ROTATION_GAIN[:, 2] * math.radians(turned), 1, 99, 99))
+        if n % 15 == 0:
+            assist.attitude(t, {"roll": 0.0, "pitch": 0.0, "yaw": math.remainder(math.radians(heading), 2 * math.pi)})
+        sent = assist.step(t, replace(HOVER, t=t, yaw=stick), t > 3, True).yaw
+        seen.append((t, heading, sent, assist.active, assist.yaw))
+    return seen
+
+
+def test_a_stick_that_rests_off_centre_no_longer_turns_the_quad():
+    held, watched = turning(), turning(act=False)
+    assert abs(held[-1][1] - held[240][1]) < 1 and watched[-1][1] - watched[240][1] > 14
+
+
+def test_the_yaw_stick_still_turns_the_quad_and_the_new_heading_is_held():
+    seen = turning(turn=(20, 25))  # 85 degrees, through the jump from 180 to -180
+    assert all(active for t, _, _, active, _ in seen if t > 3.1)
+    assert all(sent == 100 and yaw is None for t, _, sent, _, yaw in seen if 20.05 < t < 24.95)
+    after = [heading for t, heading, *_ in seen if t > 27]
+    assert after[0] - seen[19 * 60][1] > 75 and max(after) - min(after) < 2
+    assert max(abs(sent) for t, _, sent, _, _ in seen if t > 26) <= 40
+
+
+def test_heading_hold_stops_turning_without_fresh_tilt_data():
+    hold = HeadingHold()
+    hold.update(1.0, 0.0)
+    assert hold.yaw(1.0) == 0
+    hold.update(1.2, math.radians(-90))
+    assert hold.yaw(1.3) == 40 and hold.yaw(1.9) == 0
+
+
 def test_height_can_never_command_more_than_its_share():
     h = HeightHold(1250)
     for i in range(400):
@@ -353,6 +392,6 @@ def test_the_whole_program_holds_both_ways(relay, bridge):  # noqa: F811
     r = fly(relay, "--assist", "full")
     r.until(lambda ch: ch[0] < 1450)
     ch = r.nomad.frames[-1][1]
-    assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1520], abs=1)
+    assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1500], abs=1)  # heading held
     r.put("1500 1600 1250 1520 1 2012")
     r.until(lambda ch: ch[:2] == pytest.approx([1500, 1600], abs=1), timeout=0.5)
