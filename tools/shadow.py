@@ -1,6 +1,6 @@
 """Shadow mode: what would the autopilot have done during a recorded relay run? Only reads files; it can't transmit.
 
-    uv run tools/shadow.py                                # the newest run recorded with relay.py --video
+    uv run tools/shadow.py                                # the newest run made with relay.py --video
     uv run tools/shadow.py out/flights/relay_X.jsonl
 
 Reports video and tracking losses that would have cut the motors, the delay of the tilt data, how much rotation is removed,
@@ -12,40 +12,22 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fpv_autopilot import frames, shadow  # noqa: E402
-from fpv_autopilot.flow import FlowTracker, Motion  # noqa: E402
+from fpv_autopilot import shadow, video_feed  # noqa: E402
 from fpv_autopilot.motion import ATTITUDE_LAG  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "out"
 
 
-def flow(video: Path, count: int) -> list[Motion | None]:
-    """Optical flow of every picture. Kept in out/shadow/, because it takes a while."""
-    cache = OUT / "shadow" / f"{video.stem}.npy"
-    if cache.exists() and cache.stat().st_mtime > video.stat().st_mtime:
-        rows = np.load(cache)
-    else:
-        tracker, rows = FlowTracker(), []
-        for frame in frames.replay(video):
-            m = tracker.update(frame.image)
-            rows.append((m.dx, m.dy, m.rot, m.scale, m.inliers, m.tracked) if m else (np.nan,) * 6)
-        rows = np.array(rows).reshape(-1, 6)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        np.save(cache, rows)
-    return [None if np.isnan(r[0]) else Motion(*r) for r in rows[:count]]
-
-
 def main():
-    found = sorted(p for p in (OUT / "flights").glob("relay_*.jsonl") if p.with_suffix(".mkv").exists())
+    found = sorted(p for p in (OUT / "flights").glob("relay_*.jsonl") if p.with_suffix(".flow").exists())
     if len(sys.argv) < 2 and not found:
-        sys.exit("no relay run with video in out/flights/: record one with relay.py --video")
+        sys.exit("no relay run with video in out/flights/: make one with relay.py --video")
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else found[-1]
-    if not path.with_suffix(".mkv").exists():
+    if not path.with_suffix(".flow").exists():
         sys.exit(f"{path.name} has no video")
     rec, zero = shadow.load(path)
-    times = np.array([float(x) for x in path.with_suffix(".times").read_text().split()]) - zero
-    motions = flow(path.with_suffix(".mkv"), len(times))
-    times = times[:len(motions)]
+    times, motions = video_feed.load(path.with_suffix(".flow"))
+    times = np.array(times) - zero
     if len(times) < 2 or not len(rec.attitude):
         sys.exit(f"{path.name} has no video or no tilt data to work with")
     good = np.array([m is not None for m in motions])

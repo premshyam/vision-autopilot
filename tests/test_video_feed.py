@@ -14,7 +14,7 @@ from test_relay import HOVER, REST, relay  # noqa: F401
 
 from fpv_autopilot.frames import Frame
 from fpv_autopilot.safety import ARM
-from fpv_autopilot.video_log import VideoLog, record
+from fpv_autopilot.video_feed import VideoFeed, flow_lines, follow, load
 
 
 class Pictures:
@@ -37,31 +37,33 @@ def picture(i, good=True):
     return Frame(100 + i / 60, np.full((48, 64, 3), i * 2, np.uint8), good)
 
 
-def read(path):
-    cap, out = cv2.VideoCapture(str(path)), []
-    while (got := cap.read())[0]:
-        out.append(got[1].mean())
-    return out, [float(t) for t in path.with_suffix(".times").read_text().split()]
+def test_every_picture_with_a_signal_is_followed():
+    seen, reports = [], []
+    why = follow(lambda: Pictures(picture(i % 100, good=i % 3 > 0) for i in range(600)), lambda: False, reports.append, seen.append)
+    assert why == "the video bridge stopped" and len(seen) == 400 and all(f.good for f in seen)
+    assert reports[-1]["fps"] > 0
 
 
-def test_each_picture_has_its_time_and_unlocked_ones_are_left_out(tmp_path):
-    path = tmp_path / "a.mkv"
-    why = record(path, lambda: Pictures(picture(i, good=i % 3 > 0) for i in range(90)), lambda: False, lambda r: None, min_free=0)
-    pictures, times = read(path)
-    kept = [i for i in range(90) if i % 3]
-    assert why == "the video bridge stopped"
-    assert times == pytest.approx([100 + i / 60 for i in kept], abs=1e-5)
-    assert pictures == pytest.approx([i * 2 for i in kept], abs=2)
+def test_motion_is_saved_with_its_time_and_a_torn_last_line_is_left_out(tmp_path):
+    path, sent, noise = tmp_path / "a.flow", [], cv2.resize(np.random.default_rng(0).integers(0, 255, (40, 60, 3), np.uint8), (720, 480))
+    with path.open("w") as f:
+        each = flow_lines(sent.append, f.write)
+        for i, t in enumerate((100, 100 + 1 / 60, 100 + 2 / 60, 101)):
+            each(Frame(t, np.roll(noise, 4 * i, axis=1)))
+        f.write("102.0 1 2")
+    times, motions = load(path)
+    assert times == pytest.approx([100, 100 + 1 / 60, 100 + 2 / 60, 101], abs=1e-5)
+    assert [m is None for m in motions] == [True, False, False, True]  # nothing to compare with at first, and after a gap
+    assert motions[1].dx == pytest.approx(2, abs=0.1) and sent[1]["flow"][1] == pytest.approx(motions[1].dx, abs=1e-3)
 
 
-@pytest.mark.parametrize("limits,why", [({"max_bytes": 1, "min_free": 0}, "size limit"), ({"min_free": 1 << 62}, "almost full")])
-def test_it_stops_before_filling_the_disk(tmp_path, limits, why):
-    assert why in record(tmp_path / "a.mkv", lambda: Pictures(picture(i % 100) for i in range(2000)), lambda: False, lambda r: None, **limits)
-
-
-def test_a_bad_path_is_reported_not_raised(tmp_path):
-    (tmp_path / "a.times").mkdir()
-    assert "directory" in record(tmp_path / "a.mkv", lambda: Pictures([picture(1)]), lambda: False, lambda r: None)
+def test_a_bad_path_is_reported(tmp_path):
+    (tmp_path / "a.flow").mkdir()
+    feed = VideoFeed(tmp_path / "a.flow", "--test-card")
+    feed.process.wait(20)
+    time.sleep(0.2)
+    assert "directory" in feed.state()
+    feed.close()
 
 
 def children(pid):
@@ -79,20 +81,20 @@ def gone(pid, timeout=10):
     return False
 
 
-def recorder_of(r):
+def feed_of(r):
     for pid in children(r.process.pid):
-        if "video_log" in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
+        if "video_feed" in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
             return pid
-    pytest.fail("no video recorder is running")
+    pytest.fail("no video process is running")
 
 
 def events(r):
     path = next(r.logs.glob("*.jsonl"))
-    return path.with_suffix(".mkv"), [json.loads(line) for line in path.read_text().splitlines()]
+    return path.with_suffix(".flow"), [json.loads(line) for line in path.read_text().splitlines()]
 
 
 @built
-def test_the_relay_records_video_on_the_clock_of_the_sticks(relay):  # noqa: F811
+def test_the_relay_saves_motion_on_the_clock_of_the_sticks_and_no_video(relay):  # noqa: F811
     r = relay("--fly", "--video", "test-card")
     r.hover()
     time.sleep(3)
@@ -101,9 +103,9 @@ def test_the_relay_records_video_on_the_clock_of_the_sticks(relay):  # noqa: F81
     r.type(b"q")
     out = r.process.communicate(timeout=20)[0]
     path, log = events(r)
-    pictures, times = read(path)
+    times, motions = load(path)
     sticks = [e["read"] for e in log if e["event"] == "sticks"]
-    assert "(video saved)" in out and len(pictures) == len(times) > 150
+    assert "(video ended)" in out and len(times) > 150 and sum(m is not None for m in motions) > 140 and not list(r.logs.glob("*.mkv"))
     assert times[0] < sticks[0] < sticks[-1] < times[-1] < time.monotonic()
     assert np.median(np.diff(times)) == pytest.approx(1 / 59.94, abs=0.002)
     assert any(e["event"] == "video" and e.get("fps", 0) > 50 for e in log)
@@ -111,10 +113,10 @@ def test_the_relay_records_video_on_the_clock_of_the_sticks(relay):  # noqa: F81
 
 @built
 @pytest.mark.parametrize("sig", [signal.SIGSTOP, signal.SIGKILL])
-def test_a_frozen_or_dead_video_recorder_does_not_touch_the_sticks(relay, sig):  # noqa: F811
+def test_a_frozen_or_dead_video_process_does_not_touch_the_sticks(relay, sig):  # noqa: F811
     r = relay("--fly", "--video", "test-card")
     r.hover()
-    pid, t = recorder_of(r), time.monotonic()
+    pid, t = feed_of(r), time.monotonic()
     os.kill(pid, sig)
     time.sleep(3)
     assert all(r.nomad.armed(t))
@@ -128,26 +130,15 @@ def test_a_frozen_or_dead_video_recorder_does_not_touch_the_sticks(relay, sig): 
 
 
 @built
-def test_a_killed_relay_leaves_a_readable_video_and_no_process(relay):  # noqa: F811
+def test_a_killed_relay_leaves_readable_motion_and_no_process(relay):  # noqa: F811
     r = relay("--fly", "--video", "test-card")
     r.hover()
     time.sleep(2)
-    pid = recorder_of(r)
+    pid = feed_of(r)
     bridge = children(pid)
     r.process.kill()
     assert bridge and gone(pid) and all(gone(b) for b in bridge)
-    pictures, times = read(events(r)[0])
-    assert len(pictures) == len(times) > 100
-
-
-@built
-def test_a_killed_recorder_still_leaves_a_readable_video(tmp_path):
-    log = VideoLog(tmp_path / "a.mkv", "--test-card")
-    time.sleep(4)
-    log.process.kill()
-    log.close()
-    pictures, times = read(log.path)
-    assert "STOPPED" in log.state() and 100 < len(pictures) and abs(len(times) - len(pictures)) < 60
+    assert len(load(events(r)[0])[0]) > 100
 
 
 def gives_up(*frames):
@@ -156,16 +147,15 @@ def gives_up(*frames):
     return live
 
 
-def test_recording_goes_on_in_the_same_file_after_the_stream_gave_up(tmp_path):
-    path, sources = tmp_path / "a.mkv", [gives_up(picture(1), picture(2)), gives_up(picture(60)), Pictures([picture(90)])]
-    assert record(path, lambda: sources.pop(0), lambda: False, lambda r: None, min_free=0) == "the video bridge stopped"
-    pictures, times = read(path)
-    assert times == pytest.approx([100 + i / 60 for i in (1, 2, 60, 90)], abs=1e-5) and pictures == pytest.approx([2, 4, 120, 180], abs=2)
+def test_it_goes_on_after_the_stream_gave_up():
+    seen, sources = [], [gives_up(picture(1), picture(2)), gives_up(picture(60)), Pictures([picture(90)])]
+    assert follow(lambda: sources.pop(0), lambda: False, lambda r: None, seen.append) == "the video bridge stopped"
+    assert [round((f.t - 100) * 60) for f in seen] == [1, 2, 60, 90]
 
 
-def test_a_stream_that_never_recovers_is_named(tmp_path):
+def test_a_stream_that_never_recovers_is_named():
     starts = []
-    why = record(tmp_path / "a.mkv", lambda: starts.append(1) or gives_up(picture(len(starts))), lambda: False, lambda r: None, min_free=0)
+    why = follow(lambda: starts.append(1) or gives_up(picture(len(starts))), lambda: False, lambda r: None, lambda f: None)
     assert "kept stalling" in why and len(starts) == 21
 
 

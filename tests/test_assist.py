@@ -11,8 +11,8 @@ from test_relay import relay  # noqa: F401
 
 from fpv_autopilot.assist import Assist, Terms
 from fpv_autopilot.flow import Motion
-from fpv_autopilot.hover import FOCAL_PX, Gains, HeightHold, HoverController, stick_for_tilt
-from fpv_autopilot.motion import Drift
+from fpv_autopilot.hover import FOCAL_PX, Gains, HeadingHold, HeightHold, HoverController, stick_for_tilt
+from fpv_autopilot.motion import ROTATION_GAIN, Drift
 from fpv_autopilot.safety import ANGLE, ARM, THROTTLE, Command
 from fpv_autopilot.sim import World, run
 
@@ -47,7 +47,7 @@ class Flight:
 
 def test_only_roll_is_taken_and_it_leans_against_the_drift():
     f = Flight(drift=-20).holding()  # the picture slides left: the quad drifts right
-    assert -stick_for_tilt(6) <= f.sent.roll < -10
+    assert -stick_for_tilt(10) <= f.sent.roll < -10
     assert (f.sent.pitch, f.sent.throttle, f.sent.yaw, f.sent.t) == (-20, 1250, 5, f.t)
     assert Flight(drift=20).holding().sent.roll > 10
 
@@ -62,8 +62,8 @@ def test_watching_never_changes_the_sticks():
     ({"pilot": replace(HOVER, roll=80)}, 0.02, "you moved the roll stick"),
     ({"pilot": replace(HOVER, throttle=1000)}, 0.02, "throttle low"),
     ({"armed": False}, 0.02, "not armed"),
-    ({"video": False}, 0.3, "video lost"),
-    ({"tracked": False}, 0.3, "video lost"),
+    ({"video": False}, 0.55, "video lost"),
+    ({"tracked": False}, 0.55, "video lost"),
     ({"tilt": False}, 1.1, "tracking lost"),
 ])
 def test_control_goes_back_to_the_pilot(change, seconds, why):
@@ -84,6 +84,20 @@ def test_a_covered_lens_gives_back_though_something_is_still_tracked():
     assert not f.go(3).active and f.go(1, switch=False) and f.go(1, switch=True).active
 
 
+def test_a_hold_survives_a_short_stall():
+    f = Flight(drift=0.0, forward=True, height=True).holding()
+    f.go(0.33, video=False)
+    assert f.go(2, video=True).active
+
+
+def test_it_starts_from_the_lean_a_cold_gyro_needs():
+    f = Flight(drift=0.0, forward=True)
+    f.pilot = replace(HOVER, roll=-90, pitch=-115)
+    f.holding()
+    assert f.sent.roll == pytest.approx(-90, abs=8) and f.sent.pitch == pytest.approx(-115, abs=8)
+    assert f.go(1, pilot=replace(HOVER, roll=0, pitch=0)).active  # the stick may then be let go
+
+
 def test_a_few_bad_pictures_do_not_end_a_hold():
     f = Flight(drift=0.0).holding()
     for i in range(120):
@@ -96,7 +110,7 @@ def test_a_few_bad_pictures_do_not_end_a_hold():
 
 def test_after_a_hand_back_the_switch_must_go_off_and_on():
     f = Flight(drift=0).holding()
-    f.go(0.3, video=False)
+    f.go(0.6, video=False)
     f.go(5, video=True)
     assert not f.assist.active and f.assist.why == "video lost"
     f.go(0.1, switch=False)
@@ -188,6 +202,45 @@ def test_what_it_reports_as_up_is_a_climb():
     assert [name for name, *_ in Flight().holding().assist.strayed] == ["right"]
 
 
+def turning(bias=1.7, seconds=60, turn=None, act=True):
+    """Fly the measured yaw response with heading hold: 0.17 degrees per second per microsecond, all of it 0.35 s late."""
+    assist, t, heading, sent, late, seen = Assist(act, heading=True, attitude_lag=0.0), 0.0, 170.0, 0.0, [0.0] * 21, []
+    for n in range(round(seconds * 60)):
+        t += 1 / 60
+        stick = 100.0 if turn and turn[0] < t < turn[1] else bias
+        turned = 0.17 * late[0] / 60
+        heading += turned
+        late = [*late[1:], sent]
+        assist.motion(t, Motion(*ROTATION_GAIN[:, 2] * math.radians(turned), 1, 99, 99))
+        if n % 15 == 0:
+            assist.attitude(t, {"roll": 0.0, "pitch": 0.0, "yaw": math.remainder(math.radians(heading), 2 * math.pi)})
+        sent = assist.step(t, replace(HOVER, t=t, yaw=stick), t > 3, True).yaw
+        seen.append((t, heading, sent, assist.active, assist.yaw))
+    return seen
+
+
+def test_a_stick_that_rests_off_centre_no_longer_turns_the_quad():
+    held, watched = turning(), turning(act=False)
+    assert abs(held[-1][1] - held[240][1]) < 1 and watched[-1][1] - watched[240][1] > 14
+
+
+def test_the_yaw_stick_still_turns_the_quad_and_the_new_heading_is_held():
+    seen = turning(turn=(20, 25))  # 85 degrees, through the jump from 180 to -180
+    assert all(active for t, _, _, active, _ in seen if t > 3.1)
+    assert all(sent == 100 and yaw is None for t, _, sent, _, yaw in seen if 20.05 < t < 24.95)
+    after = [heading for t, heading, *_ in seen if t > 27]
+    assert after[0] - seen[19 * 60][1] > 75 and max(after) - min(after) < 2
+    assert max(abs(sent) for t, _, sent, _, _ in seen if t > 26) <= 40
+
+
+def test_heading_hold_stops_turning_without_fresh_tilt_data():
+    hold = HeadingHold()
+    hold.update(1.0, 0.0)
+    assert hold.yaw(1.0) == 0
+    hold.update(1.2, math.radians(-90))
+    assert hold.yaw(1.3) == 40 and hold.yaw(1.9) == 0
+
+
 def test_height_can_never_command_more_than_its_share():
     h = HeightHold(1250)
     for i in range(400):
@@ -229,7 +282,7 @@ def test_a_hold_has_no_time_limit():
 
 
 @pytest.mark.parametrize("change,why", [
-    ({"pilot": replace(HOVER, roll=70)}, "centre the roll stick"),
+    ({"pilot": replace(HOVER, roll=160)}, "centre the roll stick"),
     ({"drift": -60.0}, "moving too fast"),
     ({"armed": False}, "not armed"),
     ({"pilot": replace(HOVER, throttle=1100)}, "throttle low"),
@@ -310,7 +363,7 @@ def test_the_whole_program_holds_and_gives_back(relay, bridge):  # noqa: F811
     r.until(lambda ch: ch[0] < 1450)
     ch = r.nomad.frames[-1][1]
     assert ch[1:4] == pytest.approx([1480, 1250, 1520], abs=1) and ch[ANGLE] > 1800 and ch[ARM] > 1800
-    assert ch[0] >= 1500 - stick_for_tilt(6) - 1
+    assert ch[0] >= 1500 - stick_for_tilt(10) - 1
     r.put(sticks(roll=1600, switch=2012))
     r.until(lambda ch: ch[0] == pytest.approx(1600, abs=1), timeout=0.5)
     r.put(sticks())
@@ -353,6 +406,6 @@ def test_the_whole_program_holds_both_ways(relay, bridge):  # noqa: F811
     r = fly(relay, "--assist", "full")
     r.until(lambda ch: ch[0] < 1450)
     ch = r.nomad.frames[-1][1]
-    assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1520], abs=1)
+    assert ch[1] == pytest.approx(1480, abs=15) and ch[2:4] == pytest.approx([1250, 1500], abs=1)  # heading held
     r.put("1500 1600 1250 1520 1 2012")
     r.until(lambda ch: ch[:2] == pytest.approx([1500, 1600], abs=1), timeout=0.5)

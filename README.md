@@ -73,6 +73,19 @@ power-on without a signal. Replug it and start within that minute.
   115 s, both ended by the pilot moving a stick. Motor speed was that of a real hover (1120 eRPM). By its own estimate it stayed within
   0.21 sideways, 0.10 forward and 0.15 up or down in the first, and 0.12, 0.09 and 0.07 in the second. It raised the throttle by itself as the
   battery sagged. Slight slow bobbing at about 0.4 Hz, 0.01-0.02 g. No video gap over 0.11 s in a hold.
+- **Second flight with everything lent, and heading: 2026-12-30** (`relay_20261230_152948`). In a 67 s hold the heading stayed within 1 degree (it had
+  turned 45 in the holds before). A 0.32 s stall in Play RX ended it, and at 530 s the recording reached 2 GB, which stopped the pictures and so every
+  later hold. Since then: a stall may last 0.5 s and nothing stops the pictures. The logs show brief jolts of 5-6 g in flight,
+  probably touching something.
+- **Lean limit raised from 6 to 10 degrees, and up to 6 of them learned or taken over from the pilot (was 3)**, so a cold gyro's 4 degrees fit. Not flown.
+  In the simulator it matters only in strong gusts and with a wrong level. The holds so far asked for 1.6-4.7 degrees at most.
+- **The app has one hover option,** which is `--assist all`. `hold` and `full` remain for the bench.
+- **Next: a faster loop.** The controller only acts when tilt data arrives, every 0.24 s. Pictures come every 0.017 s. Predicting the lean from
+  the commands sent, and correcting it with each tilt sample, would let it act on every picture. In a prototype on the simulator that alone gained little, but it
+  allowed 1.5 times the gains: 0.08 m of wander instead of 0.15 at 2 m, and it stayed steady with 50 ms of error in the model or video.
+- **`--assist full` and `all` also hold the heading. Built on 2026-12-30.** In both long holds the quad turned 42-45 degrees, about a third of
+  a degree a second, because the Pocket's yaw stick rests 1.7 us off centre and Betaflight has no yaw deadband. The quad's heading and the
+  picture agreed on the turn. The autopilot now sends its own yaw, at most 40 us. The yaw stick still turns the quad without ending the hold.
 - **DON'T TRUST MOTOR 2 (front right) YET.** Counting 115 arms on 2026-12-29 and 30, it failed or was slow to start in 29; the others 5 together.
   It also cut out once while running. Reflashing the speed controllers and raising their minimum startup power on 2026-12-30 didn't cure it: it
   failed in one of the next three arms. A worn motor plug is the main suspect.
@@ -123,11 +136,9 @@ power-on without a signal. Replug it and start within that minute.
   0.76, forward 0.47 and 0.47, 287 and 224 s), and the yaw direction is right. It replays a relay recording through the real estimator and
   controller, in the order things arrived, and says whether the corrections point the right way. On the saved motion of three
   old flights they do: lean against change of speed r = 0.23-0.50 sideways and 0.27-0.39 forward, over 246-332 s each.
-- **Recording video in the relay: worked on the bench, not flown.** `--video` saves the quad's video next to the relay's
-  recording, with the time of every picture on the same clock as the sticks and the tilt. It runs in its own process: freezing
-  or killing it in the tests left the sticks working. It keeps every picture whole (Motion JPEG, about 150 MB a minute) and
-  stops at 1.5 GB, or when less than 2 GB of disk is free. Bench run first, props off: Nomad on one port, dongle on the other,
-  Pocket over Bluetooth. Flying with it needs a hub for the Nomad and the Pocket.
+- **The relay doesn't record video** (since 2026-12-30). Play RX can: press Record there. The relay looks at the pictures in memory, in a process of its
+  own, and saves only their motion and times (`.flow`, about 15 MB an hour), which is all `tools/shadow.py` needs. Play RX's recordings have no
+  clock in common with the sticks. Set its disk limit first: it is 100 GB.
 - **`--video` failed with the real devices three times on 2026-12-28, cause unknown.** The dongle's stream stalled 8 times and
   gave up each time. FPV_Snowcatcher and `live_check.py` both kept streaming beside the plain relay when they were started first
   with the quad on, though `live_check.py` still had one 1.9 s gap. So `--video` now waits for 3 s of steady video before it asks
@@ -309,7 +320,7 @@ tools use the radio. It never transmits itself: every tool runs as its own proce
 uv run pytest
 uv run tools/bench.py /dev/cu.usbserial-0001   # props off; add --allow-arm to arm
 uv run tools/relay.py /dev/cu.usbserial-0001   # Pocket -> Mac -> Nomad. Props off; --fly unlocks the throttle
-uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also record the quad's video
+uv run tools/relay.py /dev/cu.usbserial-0001 --video   # also follow the quad's video
 uv run tools/relay.py /dev/cu.usbserial-0001 --fly --assist watch   # the hover controller logs what it would do
 uv run tools/shadow.py                         # what the autopilot would have done in the newest recorded run
 uv run tools/pocket_check.py                   # the Pocket's sticks over USB, read only

@@ -71,6 +71,9 @@ def test_the_horizon_leans_like_the_view_from_the_quad():
 def test_it_says_who_has_control_and_marks_what_is_sent():
     text = words(view(auto=Auto(True, True, "", 100, -200, 1300, (("right", 0.05, 0.35),))))
     assert "AUTOPILOT HAS ROLL + PITCH + THROTTLE" in text and text.count("◆") == 2 and "right +0.05/0.35" in text
+    text = words(view(auto=Auto(True, True, "", 100, -200, 1300, yaw=-12)))
+    assert "THROTTLE + YAW" in text and "auto thr 1300 yaw -12" in text
+    assert words(view(auto=Auto(True, True, "", 100, -200, yaw=-12))).count("◆") == 2
     text = words(view(auto=Auto(True, True, "", 100)))
     assert "AUTOPILOT HAS ROLL " in text and text.count("◆") == 1
     assert "only watching" in words(view(auto=Auto(True, False, "", 100)))

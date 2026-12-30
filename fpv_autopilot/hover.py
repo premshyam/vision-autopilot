@@ -34,8 +34,8 @@ class Gains:
     speed: float = 12.0
     position: float = 8.0
     trim: float = 0.3
-    max_tilt: float = 6.0
-    max_trim: float = 3.0
+    max_tilt: float = 10.0  # under the safety gate's 11
+    max_trim: float = 6.0   # without a warm-up the quad's level has been 4 degrees off
     stale_s: float = 0.6
 
 
@@ -91,6 +91,36 @@ class HeightHold:
     def throttle(self) -> float:
         g = self.gains
         return self.base + self.trim + max(-g.most, min(g.most, -g.speed * self.speed - g.position * self.offset))
+
+
+@dataclass(frozen=True)
+class HeadingGains:
+    """On 2026-12-30 the quad turned 0.17 degrees per second for each microsecond of yaw stick, 0.2 s after it."""
+    per_degree: float = 3.0  # microseconds
+    most: float = 40.0       # 7 degrees per second
+    stale_s: float = 0.6     # without newer tilt data it stops turning
+
+
+class HeadingHold:
+    """Yaw stick that keeps the heading the quad reports. Its gyro drifts slowly, and so does the heading that is held."""
+
+    def __init__(self, gains: HeadingGains = HeadingGains()):
+        self.gains = gains
+        self.target: float | None = None  # radians; None takes the next heading
+        self._heading: tuple[float, float] | None = None
+
+    def update(self, t: float, yaw: float) -> None:
+        if math.isfinite(yaw):
+            self._heading = t, yaw
+
+    def yaw(self, now: float) -> float:
+        g = self.gains
+        if not self._heading or not 0 <= now - self._heading[0] <= g.stale_s:
+            return 0.0
+        if self.target is None:
+            self.target = self._heading[1]
+        off = math.degrees(math.remainder(self.target - self._heading[1], 2 * math.pi))
+        return max(-g.most, min(g.most, g.per_degree * off))
 
 
 class HoverController:

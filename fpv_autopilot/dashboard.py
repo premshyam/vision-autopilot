@@ -39,6 +39,7 @@ class Auto:
     pitch: float | None = None
     throttle: float | None = None
     strayed: tuple[tuple[str, float, float], ...] = ()  # axis, how far, and where it gives back
+    yaw: float | None = None
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,7 @@ def headline(v: View) -> Text:
     text.append(" ")
     a = v.auto
     if a and a.active and a.acts:
-        has = [n for n, value in (("roll", a.roll), ("pitch", a.pitch), ("throttle", a.throttle)) if value is not None]
+        has = [n for n, value in (("roll", a.roll), ("pitch", a.pitch), ("throttle", a.throttle), ("yaw", a.yaw)) if value is not None]
         text.append(f" AUTOPILOT HAS {' + '.join(has).upper()} ", "bold black on green")
     else:
         text.append(" YOU HAVE CONTROL ", "bold black on cyan")
@@ -138,7 +139,7 @@ def readings(v: View, now: float) -> list[Text]:
     radio.append(f" {lq}%" if lq is not None else " no reading", "bold" if lq is not None else "dim")
     seen = v.status and v.status.quad_seen
     radio.append(f"  mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode', '-')}  heard {now - seen:.1f} s ago" if seen else "  quad not heard yet")
-    other = Text.assemble(("video    ", "dim")).append((v.video or "not recording").removeprefix("video "), "bold")
+    other = Text.assemble(("video    ", "dim")).append((v.video or "not in use").removeprefix("video "), "bold")
     other.append(f"   running {clock(now - v.began)}")
     out = [line, radio, other]
     if a := v.auto:
@@ -170,15 +171,16 @@ def draw(v: View, now: float, width: int, height: int) -> list[Text]:
     if a and a.active:
         who = "auto" if a.acts else "would"
         auto = f"{who} " + "  ".join(f"{n} {value:+.0f}" for n, value in (("roll", a.roll), ("pitch", a.pitch)) if value is not None)
-        has_throttle = f"{who} throttle {a.throttle:.0f}" if a.throttle is not None else ""
+        left_has = ([f"thr {a.throttle:.0f}"] if a.throttle is not None else []) + ([f"yaw {a.yaw:+.0f}"] if a.yaw is not None else [])
+        has_throttle = " ".join([who, *left_has]) if left_has else ""
     if width < WIDTH or height < HEIGHT + bool(a):
         lines = [headline(v), *warnings, *readings(v, now), Text(f"tilt     {leaning}{heading}"), Text(f"sticks   {left}  {yours}"),
                  Text(f"         {has_throttle}  {auto}", "green"), Text("SPACE cuts the motors, q ends", "dim")]
         return lines[:height]
     marks = [None, None]
     if ch and a and a.active:
-        if a.throttle is not None:
-            marks[0] = ch[3], a.throttle
+        if a.throttle is not None or a.yaw is not None:
+            marks[0] = 1500 + a.yaw if a.yaw is not None else ch[3], a.throttle if a.throttle is not None else ch[2]
         if a.roll is not None or a.pitch is not None:
             marks[1] = 1500 + a.roll if a.roll is not None else ch[0], 1500 + a.pitch if a.pitch is not None else ch[1]
     pictures = beside(stick_box("throttle / yaw", ch and ch[3], ch and ch[2], marks[0]),

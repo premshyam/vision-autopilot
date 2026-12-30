@@ -42,7 +42,7 @@ FLYING = (
 )
 HOLDING = (
     "Hover 1.5-2 m from something with detail, as still as you can, then turn ANGLE on. The Mac says auto.",
-    "Turn ANGLE off or push the right stick to take over. The Mac says yours.",
+    "Turn ANGLE off or push the right stick to take over. The Mac says yours. The yaw stick still turns the quad during a hold.",
 )
 
 TOOLS = (
@@ -90,23 +90,19 @@ TOOLS = (
           "Afterwards, unplug the quad's battery before switching the Pocket back on."),
          lambda: ["relay.py", *_nomad()()], needs=("nomad", "pocket"), radio=ARMS),
     Tool("fly", "Fly", "Fly by hand",
-         "You fly with the Pocket through the Mac, with full sticks and throttle. Records sticks, tilt and video. MOTORS WILL SPIN.",
+         "You fly with the Pocket through the Mac, with full sticks and throttle. Saves sticks, tilt and picture motion. To keep the video, press Record in Play RX. MOTORS WILL SPIN.",
          FLYING, lambda: ["relay.py", *_nomad("--fly", "--video")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
-    Tool("hold", "Fly", "Hover hold",
-         "You take off and hover. The Pocket's ANGLE switch gives the autopilot left/right and forward/back; you keep throttle and yaw. "
-         "MOTORS WILL SPIN.",
-         (*FLYING, *HOLDING), lambda: ["relay.py", *_nomad("--fly", "--assist", "full")()], needs=("nomad", "pocket", "dongle"),
-         radio=ARMS, needs_bridge=True),
-    Tool("hover", "Fly", "Hover hold + height",
-         "As hover hold, but the autopilot also has the throttle. First flown on 2026-12-30. It can't land or avoid anything. MOTORS WILL SPIN.",
+    Tool("hover", "Fly", "Hover hold",
+         "You take off and hover. The Pocket's ANGLE switch gives the autopilot everything: position, height and heading. It can't land or "
+         "avoid anything. MOTORS WILL SPIN.",
          (*FLYING, *HOLDING, "Keep a hand on the throttle: moving it also takes control back, at the stick's position."),
          lambda: ["relay.py", *_nomad("--fly", "--assist", "all")()], needs=("nomad", "pocket", "dongle"), radio=ARMS, needs_bridge=True),
     Tool("report", "Analyse", "Last bench run",
          "Summarises the latest bench run: key presses, arming, faults and telemetry gaps.",
          ("The Bench runs view shows earlier ones.",), lambda: ["bench_report.py"]),
     Tool("shadow", "Analyse", "Shadow mode",
-         "Works out what the autopilot would have done during the newest relay run recorded with video. Only reads files.",
-         ("Record a run first with relay.py --video.", "The first look at a recording takes about 20 seconds."),
+         "Works out what the autopilot would have done during the newest flight. Only reads files.",
+         ("Fly first: every flight saves its sticks, tilt and picture motion.",),
          lambda: ["shadow.py"]),
 )
 BY_KEY = {t.key: t for t in TOOLS}
