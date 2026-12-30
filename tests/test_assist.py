@@ -72,6 +72,28 @@ def test_control_goes_back_to_the_pilot(change, seconds, why):
     assert not f.assist.active and f.assist.why == why and f.sent == replace(f.pilot, t=f.t)
 
 
+def test_a_covered_lens_gives_back_though_something_is_still_tracked():
+    f = Flight(forward=True).holding()
+    for i in range(40):  # what a hand over the lens looked like on 2026-12-30: half of the points agree, on nonsense
+        f.t += 1 / 60
+        f.assist.motion(f.t, Motion(3, 2, 0, 1.01, 35 if i % 2 else 55, 90))
+        f.assist.step(f.t, replace(f.pilot, t=f.t), True, True)
+        if not f.assist.active:
+            break
+    assert f.assist.why == "picture unclear" and i / 60 < 0.4
+    assert not f.go(3).active and f.go(1, switch=False) and f.go(1, switch=True).active
+
+
+def test_a_few_bad_pictures_do_not_end_a_hold():
+    f = Flight(drift=0.0).holding()
+    for i in range(120):
+        f.t += 1 / 60
+        f.assist.motion(f.t, Motion(0, 0, 0, 1, 30 if i % 10 < 3 else 88, 90))
+        if i % 15 == 0:
+            f.assist.attitude(f.t, {"roll": 0.0, "pitch": 0.0, "yaw": 0.0})
+        assert f.assist.step(f.t, replace(f.pilot, t=f.t), True, True) and f.assist.active
+
+
 def test_after_a_hand_back_the_switch_must_go_off_and_on():
     f = Flight(drift=0).holding()
     f.go(0.3, video=False)

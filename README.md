@@ -75,10 +75,15 @@ power-on without a signal. Replug it and start within that minute.
   picture's vertical speed matched the quad's accelerometer (r = 0.89-0.96), which also confirms its direction. In a simulation built from
   that flight it strays 0.3 of the viewing distance in light gusts (worst 0.43) and swings at 1 m if the gains are raised.
 - **The terminal app starts the flying tools too** (`./autopilot`, group Fly). It shows a warning and asks once; nothing has to be typed.
+- **Props-off session on 2026-12-30** (the first run with Play RX's picture, the hand-back run with the video bridge). Telemetry loss cut the motors after 1.52 s (limit 1.5). Tilt delay 125 ms, against
+  140 with the bridge; not changed. All four motors started in 21 of 21 arms, within 0.08 s, but the earlier failed starts are unexplained.
+  Turning ANGLE off gave control back at once. **Covering the lens with a hand didn't:** the autopilot tracked the hand for 2.7 s and asked for up
+  to its full 6 degrees before giving back. It now gives back when under 57% of the tracked points move together over 0.33 s. On that recording
+  this takes 0.6 s from when the hand appears; in 740 s of flying it was never below 61%. **Repeat this on the bench.**
 - **The Play RX app can supply the video** ([scerstt/PlayRX](https://github.com/scerstt/PlayRX), since 2026-12-29). If it is running, `relay.py` and
   `live_check.py` take its Motion JPEG feed (`http://localhost:8090/feed/1.mjpg`) instead of starting the video bridge. The feed has no
-  times, so pictures are dated on arrival. **Not flown.** First measure the tilt delay again and compare the picture's framing with the
-  bridge's, since the autopilot's settings were measured with the bridge. **App Nap has to be off for it:** in the background macOS dropped it
+  times, so pictures are dated on arrival. **Not flown.** Its framing matches the
+  bridge's within 2 pixels. **App Nap has to be off for it:** in the background macOS dropped it
   to priority 4, and it went from 50 pictures a second with no gap over 22 ms to 15 or none, with hundreds of receiver restarts. The relay
   refuses to use it until `defaults write io.github.playrx.playrx NSAppSleepDisabled -bool YES` has been run. The bridge's own stalls are not explained by this.
 - **The relay shows a dashboard** (`fpv_autopilot/dashboard.py`, since 2026-12-29): who has control, both sticks with what the autopilot sends
