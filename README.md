@@ -78,8 +78,10 @@ power-on without a signal. Replug it and start within that minute.
 - **Props-off session on 2026-12-30** (the first run with Play RX's picture, the hand-back run with the video bridge). Telemetry loss cut the motors after 1.52 s (limit 1.5). Tilt delay 125 ms, against
   140 with the bridge; not changed. All four motors started in 21 of 21 arms, within 0.08 s, but the earlier failed starts are unexplained.
   Turning ANGLE off gave control back at once. **Covering the lens with a hand didn't:** the autopilot tracked the hand for 2.7 s and asked for up
-  to its full 6 degrees before giving back. It now gives back when under 57% of the tracked points move together over 0.33 s. On that recording
-  this takes 0.6 s from when the hand appears; in 740 s of flying it was never below 61%. **Repeat this on the bench.**
+  to its full 6 degrees before giving back. Giving back when under 57% of the tracked points move together over 0.33 s wasn't enough:
+  repeated five times, it still took 1.7-3.8 s and up to the full lean. It now also gives back when three pictures in a row look less than
+  65% like the one 0.5 s before (`Likeness`). Replayed on both recordings that is about 0.1-0.7 s after the hand appears, with little lean
+  asked for; in the hovers so far the lowest was 67%. Turning quickly during a hold can also trigger it. **Repeat this on the bench.**
 - **The Play RX app can supply the video** ([scerstt/PlayRX](https://github.com/scerstt/PlayRX), since 2026-12-29). If it is running, `relay.py` and
   `live_check.py` take its Motion JPEG feed (`http://localhost:8090/feed/1.mjpg`) instead of starting the video bridge. The feed has no
   times, so pictures are dated on arrival. **Not flown.** Its framing matches the
