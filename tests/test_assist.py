@@ -47,7 +47,7 @@ class Flight:
 
 def test_only_roll_is_taken_and_it_leans_against_the_drift():
     f = Flight(drift=-20).holding()  # the picture slides left: the quad drifts right
-    assert -stick_for_tilt(6) <= f.sent.roll < -10
+    assert -stick_for_tilt(10) <= f.sent.roll < -10
     assert (f.sent.pitch, f.sent.throttle, f.sent.yaw, f.sent.t) == (-20, 1250, 5, f.t)
     assert Flight(drift=20).holding().sent.roll > 10
 
@@ -62,8 +62,8 @@ def test_watching_never_changes_the_sticks():
     ({"pilot": replace(HOVER, roll=80)}, 0.02, "you moved the roll stick"),
     ({"pilot": replace(HOVER, throttle=1000)}, 0.02, "throttle low"),
     ({"armed": False}, 0.02, "not armed"),
-    ({"video": False}, 0.3, "video lost"),
-    ({"tracked": False}, 0.3, "video lost"),
+    ({"video": False}, 0.55, "video lost"),
+    ({"tracked": False}, 0.55, "video lost"),
     ({"tilt": False}, 1.1, "tracking lost"),
 ])
 def test_control_goes_back_to_the_pilot(change, seconds, why):
@@ -84,6 +84,20 @@ def test_a_covered_lens_gives_back_though_something_is_still_tracked():
     assert not f.go(3).active and f.go(1, switch=False) and f.go(1, switch=True).active
 
 
+def test_a_hold_survives_a_short_stall():
+    f = Flight(drift=0.0, forward=True, height=True).holding()
+    f.go(0.33, video=False)
+    assert f.go(2, video=True).active
+
+
+def test_it_starts_from_the_lean_a_cold_gyro_needs():
+    f = Flight(drift=0.0, forward=True)
+    f.pilot = replace(HOVER, roll=-90, pitch=-115)
+    f.holding()
+    assert f.sent.roll == pytest.approx(-90, abs=8) and f.sent.pitch == pytest.approx(-115, abs=8)
+    assert f.go(1, pilot=replace(HOVER, roll=0, pitch=0)).active  # the stick may then be let go
+
+
 def test_a_few_bad_pictures_do_not_end_a_hold():
     f = Flight(drift=0.0).holding()
     for i in range(120):
@@ -96,7 +110,7 @@ def test_a_few_bad_pictures_do_not_end_a_hold():
 
 def test_after_a_hand_back_the_switch_must_go_off_and_on():
     f = Flight(drift=0).holding()
-    f.go(0.3, video=False)
+    f.go(0.6, video=False)
     f.go(5, video=True)
     assert not f.assist.active and f.assist.why == "video lost"
     f.go(0.1, switch=False)
@@ -268,7 +282,7 @@ def test_a_hold_has_no_time_limit():
 
 
 @pytest.mark.parametrize("change,why", [
-    ({"pilot": replace(HOVER, roll=70)}, "centre the roll stick"),
+    ({"pilot": replace(HOVER, roll=160)}, "centre the roll stick"),
     ({"drift": -60.0}, "moving too fast"),
     ({"armed": False}, "not armed"),
     ({"pilot": replace(HOVER, throttle=1100)}, "throttle low"),
@@ -349,7 +363,7 @@ def test_the_whole_program_holds_and_gives_back(relay, bridge):  # noqa: F811
     r.until(lambda ch: ch[0] < 1450)
     ch = r.nomad.frames[-1][1]
     assert ch[1:4] == pytest.approx([1480, 1250, 1520], abs=1) and ch[ANGLE] > 1800 and ch[ARM] > 1800
-    assert ch[0] >= 1500 - stick_for_tilt(6) - 1
+    assert ch[0] >= 1500 - stick_for_tilt(10) - 1
     r.put(sticks(roll=1600, switch=2012))
     r.until(lambda ch: ch[0] == pytest.approx(1600, abs=1), timeout=0.5)
     r.put(sticks())

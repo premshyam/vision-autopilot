@@ -103,7 +103,7 @@ def test_a_tool_missing_its_device_explains_instead_of_starting(drive):
     assert not launched and "can't start yet" in text and "Nomad not found" in text
 
 
-@pytest.mark.parametrize("key,name", [("arm", "Arming test"), ("relay", "Pocket relay"), ("hover", "Hover hold + height")])
+@pytest.mark.parametrize("key,name", [("arm", "Arming test"), ("relay", "Pocket relay"), ("hover", "Hover hold")])
 def test_what_spins_the_motors_warns_and_asks_first(drive, key, name):
     go = ("colon", *key, "enter", "enter")
     for size in ((120, 34), (80, 24)):

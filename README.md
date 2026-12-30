@@ -73,7 +73,17 @@ power-on without a signal. Replug it and start within that minute.
   115 s, both ended by the pilot moving a stick. Motor speed was that of a real hover (1120 eRPM). By its own estimate it stayed within
   0.21 sideways, 0.10 forward and 0.15 up or down in the first, and 0.12, 0.09 and 0.07 in the second. It raised the throttle by itself as the
   battery sagged. Slight slow bobbing at about 0.4 Hz, 0.01-0.02 g. No video gap over 0.11 s in a hold.
-- **`--assist full` and `all` also hold the heading. Built on 2026-12-30, not flown.** In both long holds the quad turned 42-45 degrees, about a third of
+- **Second flight with everything lent, and heading: 2026-12-30** (`relay_20261230_152948`). In a 67 s hold the heading stayed within 1 degree (it had
+  turned 45 in the holds before). A 0.32 s stall in Play RX ended it, and at 530 s the recording reached 2 GB, which stopped the pictures and so every
+  later hold. Since then: a stall may last 0.5 s, and a full recording no longer stops the pictures. The logs show brief jolts of 5-6 g in flight,
+  probably touching something.
+- **Lean limit raised from 6 to 10 degrees, and up to 6 of them learned or taken over from the pilot (was 3)**, so a cold gyro's 4 degrees fit. Not flown.
+  In the simulator it matters only in strong gusts and with a wrong level. The holds so far asked for 1.6-4.7 degrees at most.
+- **The app has one hover option,** which is `--assist all`. `hold` and `full` remain for the bench.
+- **Next: a faster loop.** The controller only acts when tilt data arrives, every 0.24 s. Pictures come every 0.017 s. Predicting the lean from
+  the commands sent, and correcting it with each tilt sample, would let it act on every picture. In a prototype on the simulator that alone gained little, but it
+  allowed 1.5 times the gains: 0.08 m of wander instead of 0.15 at 2 m, and it stayed steady with 50 ms of error in the model or video.
+- **`--assist full` and `all` also hold the heading. Built on 2026-12-30.** In both long holds the quad turned 42-45 degrees, about a third of
   a degree a second, because the Pocket's yaw stick rests 1.7 us off centre and Betaflight has no yaw deadband. The quad's heading and the
   picture agreed on the turn. The autopilot now sends its own yaw, at most 40 us. The yaw stick still turns the quad without ending the hold.
 - **DON'T TRUST MOTOR 2 (front right) YET.** Counting 115 arms on 2026-12-29 and 30, it failed or was slow to start in 29; the others 5 together.

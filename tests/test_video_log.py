@@ -54,6 +54,14 @@ def test_each_picture_has_its_time_and_unlocked_ones_are_left_out(tmp_path):
     assert pictures == pytest.approx([i * 2 for i in kept], abs=2)
 
 
+def test_the_hover_controller_keeps_its_pictures_when_the_recording_is_full(tmp_path):
+    seen, reports = [], []
+    record(tmp_path / "a.mkv", lambda: Pictures(picture(i % 100) for i in range(700)), lambda: False, reports.append, min_free=1 << 62,
+           each=seen.append, go_on=True)
+    assert len(seen) == 700 and reports[-1]["full"] == "the disk is almost full" and reports[-1]["fps"] > 0
+    assert 0 < len((tmp_path / "a.times").read_text().split()) < 700
+
+
 @pytest.mark.parametrize("limits,why", [({"max_bytes": 1, "min_free": 0}, "size limit"), ({"min_free": 1 << 62}, "almost full")])
 def test_it_stops_before_filling_the_disk(tmp_path, limits, why):
     assert why in record(tmp_path / "a.mkv", lambda: Pictures(picture(i % 100) for i in range(2000)), lambda: False, lambda r: None, **limits)

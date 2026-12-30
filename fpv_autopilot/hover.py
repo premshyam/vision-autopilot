@@ -34,8 +34,8 @@ class Gains:
     speed: float = 12.0
     position: float = 8.0
     trim: float = 0.3
-    max_tilt: float = 6.0
-    max_trim: float = 3.0
+    max_tilt: float = 10.0  # under the safety gate's 11
+    max_trim: float = 6.0   # without a warm-up the quad's level has been 4 degrees off
     stale_s: float = 0.6
 
 

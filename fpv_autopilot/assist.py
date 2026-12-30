@@ -19,8 +19,8 @@ ON_US = 1700
 @dataclass(frozen=True)
 class Terms:
     """When the controller may take over, and when it has to give back."""
-    video_s: float = 0.25     # stricter than the safety gate, because the pilot can take over at once
-    tracking_s: float = 0.7   # tilt data comes every 0.25 s and is 0.1 s old
+    video_s: float = 0.5      # stricter than the safety gate. Play RX's stalls last 0.3 s, and ended a good hold at 0.25
+    tracking_s: float = 0.95  # tilt data comes every 0.25 s and is 0.1 s old, and a stall spoils two of them
     agree: float = 0.57       # share of tracked points that move together, averaged over agree_s. 0.61 or more in flight; about
     agree_s: float = 0.33     # 0.5 with a hand over the lens, which was once taken for real movement for 2.7 s
     steady_s: float = 2.0     # video without a gap before it may start
@@ -28,6 +28,7 @@ class Terms:
     closing: float = 0.2      # the same towards or away from the wall
     strayed: float = 0.35     # how far from where it started, / distance to the wall
     climbed: float = 0.5      # the same up or down
+    centred_us: float = 150.0 # roll stick at the start: the lean a cold gyro needs, not a manoeuvre
     stick_us: float = 60.0    # stick movement that takes control back; letting go of the stick doesn't
     turn_us: float = 20.0     # yaw stick beyond this turns the quad. It rests within 3, and that alone turned it 0.3 degrees a second
     settle_s: float = 0.8     # after a turn, before the new heading is held
@@ -128,7 +129,7 @@ class Assist:
             elif (self.forward and abs(self.drift.zoom) > t.closing) or (
                     self.height and abs(self.drift.vertical) / FOCAL_PX > t.closing):
                 why = "moving too fast"
-            elif abs(pilot.roll) > t.stick_us:
+            elif abs(pilot.roll) > t.centred_us:
                 why = "centre the roll stick"
             else:
                 # a new one: it must not have learned a lean from anything that happened before
