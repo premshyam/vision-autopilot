@@ -2,7 +2,7 @@
 
     uv run tools/relay.py PORT          # bench: PROPS OFF, throttle locked at minimum
     uv run tools/relay.py PORT --fly    # full sticks and throttle, as if flying with the Pocket directly
-    uv run tools/relay.py PORT --video  # also record the quad's video, with or without --fly
+    uv run tools/relay.py PORT --video  # also follow the quad's video, with or without --fly
     uv run tools/relay.py PORT --fly --assist watch   # the hover controller works on live video, but only logs
     uv run tools/relay.py PORT --fly --assist hold    # the ANGLE switch lends it left/right
     uv run tools/relay.py PORT --fly --assist full    # left/right and forward/back
@@ -47,14 +47,14 @@ from fpv_autopilot.pocket import Pocket  # noqa: E402
 from fpv_autopilot.radio import RadioProcess  # noqa: E402
 from fpv_autopilot.relay import ARM_CHANNEL, BENCH, FLY, Recorder, fly  # noqa: E402
 from fpv_autopilot.confirm import confirm  # noqa: E402
-from fpv_autopilot.video_log import VideoLog  # noqa: E402
+from fpv_autopilot.video_feed import VideoFeed  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
     ap.add_argument("--fly", action="store_true")
-    ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="record video (default 5865, channel A1), or test-card")
+    ap.add_argument("--video", nargs="?", const="5865", metavar="MHZ", help="follow the video (default 5865, channel A1), or test-card")
     ap.add_argument("--assist", choices=("watch", "hold", "full", "all"))
     ap.add_argument("--confirmed", action="store_true", help="the terminal app has already shown the warning")
     ap.add_argument("--plain", action="store_true", help="one status line instead of the dashboard")
@@ -77,8 +77,8 @@ def main():
         if naps := playrx_naps():
             sys.exit(naps)
         print(f"Using the picture from Play RX, feed {slot}. Keep that app open; its channel setting is the one that counts.")
-    video = VideoLog(path.with_suffix(".mkv"), *source,
-                     on_report=lambda report: reports[-1](report) if reports else None, flow=bool(args.assist))
+    video = VideoFeed(path.with_suffix(".flow"), *source,
+                     on_report=lambda report: reports[-1](report) if reports else None)
     try:
         print("Power the quad now, with the arm switch off. Waiting for steady video...", flush=True)
         if not video.wait_steady():
@@ -90,7 +90,7 @@ def main():
         print(f"video: {video.path} ({video.state()})")
 
 
-def relay(args, path: Path, video: VideoLog | None = None, reports: list | None = None):
+def relay(args, path: Path, video: VideoFeed | None = None, reports: list | None = None):
     if video or not args.confirmed:
         print("MOTORS WILL SPIN. " + ("Clear the room, and check that all four motors spin before adding throttle." if args.fly else
                                       "TAKE THE PROPS OFF.") + " The Pocket's model must have internal and external RF off.")

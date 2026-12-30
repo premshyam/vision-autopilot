@@ -139,7 +139,7 @@ def readings(v: View, now: float) -> list[Text]:
     radio.append(f" {lq}%" if lq is not None else " no reading", "bold" if lq is not None else "dim")
     seen = v.status and v.status.quad_seen
     radio.append(f"  mode {(tel.get(crsf.FLIGHT_MODE) or {}).get('mode', '-')}  heard {now - seen:.1f} s ago" if seen else "  quad not heard yet")
-    other = Text.assemble(("video    ", "dim")).append((v.video or "not recording").removeprefix("video "), "bold")
+    other = Text.assemble(("video    ", "dim")).append((v.video or "not in use").removeprefix("video "), "bold")
     other.append(f"   running {clock(now - v.began)}")
     out = [line, radio, other]
     if a := v.auto:

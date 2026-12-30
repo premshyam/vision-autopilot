@@ -4,7 +4,6 @@ import re
 import subprocess
 import sys
 
-import cv2
 import numpy as np
 import pytest
 from test_radio import ROOT
@@ -105,12 +104,7 @@ def test_repeated_tilt_data_and_a_torn_last_line(tmp_path):
 
 def test_the_tool_reads_a_recording(tmp_path):
     write(tmp_path / "relay_test.jsonl", [i / 100 for i in range(20)], [100.5 + i / 10 for i in range(20)], [False] * 20)
-    writer = cv2.VideoWriter(str(tmp_path / "relay_test.mkv"), cv2.CAP_FFMPEG, cv2.VideoWriter_fourcc(*"MJPG"), 60, (720, 480))
-    scene = cv2.resize(np.random.default_rng(0).integers(0, 255, (40, 60, 3), np.uint8), (720, 480))
-    for _ in range(120):
-        writer.write(scene)
-    writer.release()
-    (tmp_path / "relay_test.times").write_text("\n".join(str(100.5 + i / 60) for i in range(120)))
+    (tmp_path / "relay_test.flow").write_text("".join(f"{100.5 + i / 60}{' 0 0 0 1 90 90' if i else ''}\n" for i in range(120)))
     out = subprocess.run([sys.executable, str(ROOT / "tools/shadow.py"), str(tmp_path / "relay_test.jsonl")], capture_output=True, text=True)
     for made in (ROOT / "out/shadow").glob("relay_test.*"):
         made.unlink()

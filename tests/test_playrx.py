@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from fpv_autopilot import frames
-from fpv_autopilot.frames import Frame, PlayRX, playrx_naps, playrx_slot
-from fpv_autopilot.video_log import VideoLog, record
+from fpv_autopilot.frames import PlayRX, playrx_naps, playrx_slot
+from fpv_autopilot.video_feed import VideoFeed, load
 
 NOISE = np.random.default_rng(1).integers(60, 200, (48, 64, 3), np.uint8)
 BLACK = np.zeros((48, 64, 3), np.uint8)
@@ -91,36 +91,12 @@ def test_a_lost_picture_is_not_good_and_it_comes_back(app, live, mode):
     assert time.monotonic() - live.good_at < 0.3 and live.process.poll() is None
 
 
-def test_the_recorder_takes_it(app, tmp_path):
-    log = VideoLog(tmp_path / "a.mkv", "playrx", "2", flow=True)
+def test_the_relay_can_follow_it(app, tmp_path):
+    feed = VideoFeed(tmp_path / "a.flow", "playrx", "2")
     time.sleep(4)
-    assert log.state().startswith("video ") and log.motions
-    log.close()
-    assert cv2.VideoCapture(str(tmp_path / "a.mkv")).read()[0]
-
-
-def test_a_picture_that_changes_size_is_still_recorded(tmp_path):
-    class Pictures:
-        skipped = 0
-
-        def __init__(self):
-            self.left = [Frame(i / 60, np.full((h, 64, 3), 90 + i, np.uint8)) for i, h in enumerate([48] * 5 + [40] * 5)]
-            self.process = self
-            self.returncode = 0
-
-        def poll(self):
-            return None if self.left else 0
-
-        def next(self, after, timeout):
-            return self.left.pop(0) if self.left else None
-
-        def close(self):
-            pass
-    record(tmp_path / "a.mkv", Pictures, lambda: False, lambda r: None, min_free=0)
-    video, count = cv2.VideoCapture(str(tmp_path / "a.mkv")), 0
-    while video.read()[0]:
-        count += 1
-    assert count == len((tmp_path / "a.times").read_text().split()) == 10
+    assert feed.state().startswith("video ") and feed.motions
+    feed.close()
+    assert len(load(tmp_path / "a.flow")[0]) > 50
 
 
 @pytest.mark.parametrize("answer,fine", [("1", True), ("0", False), ("", False)])
